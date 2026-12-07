@@ -1,4 +1,96 @@
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Lock,
+  Plus,
+  ShieldAlert,
+  ShieldCheck,
+  Unlock,
+} from "lucide-react";
 import { useEffect, useState } from "react";
+import { Badge, SimBadge } from "../components/ui/Badge";
+import { Button } from "../components/ui/Button";
+import { Card } from "../components/ui/Card";
+import { DataTable } from "../components/ui/DataTable";
+import { EmptyState } from "../components/ui/EmptyState";
+import { Checkbox, Field, Input, Select } from "../components/ui/Field";
+import { SkeletonPage } from "../components/ui/Skeleton";
+import { StatCard } from "../components/ui/StatCard";
+import { useToast } from "../context/ToastContext";
+import { utcTime } from "../lib/format";
+import type { NetworkDevice, NetworkOverviewResponse } from "../types";
+
+function NetworkTopologyDiagram({
+  devices,
+  hasThreats,
+}: {
+  devices: NetworkDevice[];
+  hasThreats: boolean;
+}) {
+  const shown = devices.slice(0, 6);
+  return (
+    <div
+      aria-hidden="true"
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: 14,
+        padding: "12px 14px",
+        borderRadius: "var(--r-md)",
+        background: "var(--surface-2)",
+        border: "1px solid var(--border)",
+      }}
+    >
+      <div
+        style={{
+          padding: "8px 12px",
+          borderRadius: "var(--r-sm)",
+          background: "var(--brand-600)",
+          color: "#ffffff",
+          fontFamily: "var(--font-mono)",
+          fontSize: 12,
+          fontWeight: 700,
+        }}
+      >
+        GCS-CTRL-01
+      </div>
+      <span
+        style={{
+          width: 28,
+          height: 2,
+          background: hasThreats ? "var(--danger)" : "var(--ok)",
+          borderRadius: 99,
+        }}
+      />
+      <div className="ss-row-wrap">
+        {shown.map((dv) => {
+          const blocked = dv.status === "Blocked";
+          return (
+            <div
+              key={dv.id}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "6px 10px",
+                borderRadius: "var(--r-sm)",
+                background: blocked ? "var(--surface-sunken)" : "var(--surface)",
+                border: `1px solid ${blocked ? "var(--border-strong)" : "rgba(18,165,148,0.4)"}`,
+                color: blocked ? "var(--muted)" : "var(--ink)",
+                fontFamily: "var(--font-mono)",
+                fontSize: 11.5,
+              }}
+            >
+              {blocked ? <Lock size={12} /> : <Unlock size={12} style={{ color: "var(--ok)" }} />}
+              <span>{dv.device_uid}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 export function NetworkSecurityPage({
   role,
@@ -9,7 +101,8 @@ export function NetworkSecurityPage({
   requestApi: (path: string, options?: RequestInit) => Promise<any>;
   onChanged: () => Promise<void>;
 }) {
-  const [data, setData] = useState<any | null>(null);
+  const { pushToast } = useToast();
+  const [data, setData] = useState<NetworkOverviewResponse | null>(null);
   const [direction, setDirection] = useState("");
   const [threatOnly, setThreatOnly] = useState(false);
   const [newUid, setNewUid] = useState("");
@@ -28,7 +121,7 @@ export function NetworkSecurityPage({
   }
 
   useEffect(() => {
-    load().catch((e) => setError(e.message));
+    load().catch((e) => setError((e as Error).message));
   }, [direction, threatOnly]);
 
   async function toggleDevice(uid: string, action: "block" | "trust") {
@@ -40,11 +133,15 @@ export function NetworkSecurityPage({
         method: "POST",
         headers: { "X-Sky-Command": "1" },
       });
-      setNotice(`Device ${uid} marked as ${action === "block" ? "Blocked" : "Trusted"}.`);
+      const msg = `Device ${uid} marked as ${action === "block" ? "Blocked" : "Trusted"}.`;
+      setNotice(msg);
+      pushToast(msg, action === "block" ? "warn" : "success");
       await load();
       await onChanged();
     } catch (e) {
-      setError((e as Error).message);
+      const msg = (e as Error).message;
+      setError(msg);
+      pushToast(msg, "error");
     } finally {
       setBusy(false);
     }
@@ -58,175 +155,306 @@ export function NetworkSecurityPage({
       await requestApi("network/devices", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Sky-Command": "1" },
-        body: JSON.stringify({ device_uid: newUid, name: newName, ip_address: newIp }),
+        body: JSON.stringify({
+          device_uid: newUid,
+          name: newName,
+          ip_address: newIp,
+        }),
       });
       setNewUid("");
       setNewName("");
-      setNotice("Trusted device added.");
+      const msg = "Trusted device added.";
+      setNotice(msg);
+      pushToast(msg, "success");
       await load();
     } catch (err) {
-      setError((err as Error).message);
+      const msg = (err as Error).message;
+      setError(msg);
+      pushToast(msg, "error");
     } finally {
       setBusy(false);
     }
   }
 
-  if (!data) return <p role="status">Loading network telemetry &amp; cipher state…</p>;
+  if (!data) {
+    return (
+      <SkeletonPage
+        kpis={4}
+        srText="Loading network telemetry & cipher state…"
+      />
+    );
+  }
   const s = data.summary;
+  const threatFlags =
+    s.threat_counts.packet_injection + s.threat_counts.mitm_suspected;
 
   return (
-    <div style={{ display: "grid", gap: "1rem" }}>
-      {error && <p className="error" role="alert">{error}</p>}
-      {notice && <p className="notice" role="status">{notice}</p>}
+    <div className="ss-stack">
+      {error && (
+        <div className="ss-error-banner error" role="alert">
+          {error}
+        </div>
+      )}
 
-      <div className="kpi-grid">
-        <div className="kpi-card ok">
-          <small>AES-256-GCM ENCRYPTION</small>
-          <strong>{s.encrypted_pct}%</strong>
-          <span>{s.total_packets} captured packets</span>
-        </div>
-        <div className="kpi-card ok">
-          <small>AUTH INTEGRITY RATE</small>
-          <strong>{s.auth_integrity_pct}%</strong>
-          <span>AAD &amp; nonce verified</span>
-        </div>
-        <div className="kpi-card">
-          <small>TRUSTED / BLOCKED NODES</small>
-          <strong>{s.trusted_count} / {s.blocked_count}</strong>
-          <span>Access control registry</span>
-        </div>
-        <div className={`kpi-card ${s.threat_counts.packet_injection + s.threat_counts.mitm_suspected > 0 ? "danger" : "ok"}`}>
-          <small>INJECTION / MITM FLAGS</small>
-          <strong>{s.threat_counts.packet_injection} / {s.threat_counts.mitm_suspected}</strong>
-          <span>Replay: {s.threat_counts.replay_attack} · Unauth: {s.threat_counts.unauthorized}</span>
-        </div>
+      <div className="ss-kpi-grid">
+        <StatCard
+          label="AES-256-GCM ENCRYPTION"
+          value={s.encrypted_pct}
+          suffix="%"
+          sub={`${s.total_packets} captured packets`}
+          tone="ok"
+          icon={<Lock size={16} />}
+        />
+        <StatCard
+          label="AUTH INTEGRITY RATE"
+          value={s.auth_integrity_pct}
+          suffix="%"
+          sub="AAD & nonce verified"
+          tone="ok"
+          icon={<ShieldCheck size={16} />}
+        />
+        <StatCard
+          label="TRUSTED / BLOCKED NODES"
+          value={`${s.trusted_count} / ${s.blocked_count}`}
+          sub="Access control registry"
+          tone="neutral"
+        />
+        <StatCard
+          label="INJECTION / MITM FLAGS"
+          value={`${s.threat_counts.packet_injection} / ${s.threat_counts.mitm_suspected}`}
+          sub={`Replay: ${s.threat_counts.replay_attack} · Unauth: ${s.threat_counts.unauthorized}`}
+          tone={threatFlags > 0 ? "danger" : "ok"}
+          icon={<ShieldAlert size={16} />}
+        />
       </div>
 
-      <div className="grid-2">
-        <div className="card">
-          <small>ACCESS CONTROL REGISTRY</small>
-          <h2>Trusted &amp; Blocked Devices</h2>
-          <div className="table-wrap" style={{ marginTop: "0.75rem" }}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Device UID</th>
-                  <th>Name / IP</th>
-                  <th>Status</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.devices.map((dv: any) => (
-                  <tr key={dv.id}>
-                    <td><code>{dv.device_uid}</code></td>
-                    <td>{dv.name}<br /><span style={{ color: "var(--muted)", fontSize: "0.78rem" }}>{dv.ip_address} · {dv.mac_address}</span></td>
-                    <td><span className={`pill ${dv.status === "Blocked" ? "danger" : ""}`}>{dv.status}</span></td>
-                    <td>
-                      {dv.status === "Trusted" ? (
-                        <button className="danger-btn" disabled={busy || role === "viewer"} onClick={() => void toggleDevice(dv.device_uid, "block")}>
-                          Block
-                        </button>
-                      ) : (
-                        <button className="primary" disabled={busy || role === "viewer"} onClick={() => void toggleDevice(dv.device_uid, "trust")}>
-                          Trust
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+      <NetworkTopologyDiagram
+        devices={data.devices}
+        hasThreats={threatFlags > 0}
+      />
 
-        <div className="card">
-          <small>WHITELIST PROVISIONING</small>
-          <h2>Register Trusted Device</h2>
-          <form onSubmit={addDevice} style={{ display: "grid", gap: "0.65rem", marginTop: "0.75rem" }}>
-            <label>
-              Device UID
-              <input required placeholder="e.g. RELAY-NODE-04" value={newUid} onChange={(e) => setNewUid(e.target.value)} style={{ width: "100%", marginTop: "0.25rem" }} />
-            </label>
-            <label>
-              Device Label
-              <input required placeholder="e.g. Field Relay Station" value={newName} onChange={(e) => setNewName(e.target.value)} style={{ width: "100%", marginTop: "0.25rem" }} />
-            </label>
-            <label>
-              IP Address
-              <input required value={newIp} onChange={(e) => setNewIp(e.target.value)} style={{ width: "100%", marginTop: "0.25rem" }} />
-            </label>
-            <button className="primary" type="submit" disabled={busy || role === "viewer"}>
+      <div className="ss-grid-2">
+        <Card eyebrow="ACCESS CONTROL REGISTRY" title="Trusted & Blocked Devices">
+          <DataTable
+            rows={data.devices}
+            rowKey={(dv) => dv.id}
+            columns={[
+              {
+                key: "uid",
+                header: "Device UID",
+                render: (dv) => <code className="ss-mono">{dv.device_uid}</code>,
+              },
+              {
+                key: "name",
+                header: "Name / IP",
+                render: (dv) => (
+                  <div>
+                    <strong>{dv.name}</strong>
+                    <div className="ss-mono" style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                      {dv.ip_address} · {dv.mac_address}
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                key: "status",
+                header: "Status",
+                render: (dv) => (
+                  <Badge tone={dv.status === "Blocked" ? "danger" : "ok"}>
+                    {dv.status}
+                  </Badge>
+                ),
+              },
+              {
+                key: "action",
+                header: "Action",
+                render: (dv) =>
+                  dv.status === "Trusted" ? (
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      disabled={busy || role === "viewer"}
+                      viewerLocked={role === "viewer"}
+                      onClick={() => void toggleDevice(dv.device_uid, "block")}
+                    >
+                      Block
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={busy || role === "viewer"}
+                      viewerLocked={role === "viewer"}
+                      onClick={() => void toggleDevice(dv.device_uid, "trust")}
+                    >
+                      Trust
+                    </Button>
+                  ),
+              },
+            ]}
+          />
+        </Card>
+
+        <Card eyebrow="WHITELIST PROVISIONING" title="Register Trusted Device">
+          <form onSubmit={addDevice} className="ss-stack-sm">
+            <Field label="Device UID" htmlFor="net-uid">
+              <Input
+                id="net-uid"
+                required
+                placeholder="e.g. RELAY-NODE-04"
+                value={newUid}
+                onChange={(e) => setNewUid(e.target.value)}
+              />
+            </Field>
+            <Field label="Device Label" htmlFor="net-name">
+              <Input
+                id="net-name"
+                required
+                placeholder="e.g. Field Relay Station"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+              />
+            </Field>
+            <Field label="IP Address" htmlFor="net-ip">
+              <Input
+                id="net-ip"
+                required
+                value={newIp}
+                onChange={(e) => setNewIp(e.target.value)}
+              />
+            </Field>
+            <Button
+              variant="primary"
+              type="submit"
+              loading={busy}
+              disabled={role === "viewer"}
+              viewerLocked={role === "viewer"}
+              icon={<Plus size={15} />}
+            >
               Add Trusted Device
-            </button>
+            </Button>
           </form>
-        </div>
+        </Card>
       </div>
 
-      <div className="card">
-        <div className="sectionHead" style={{ padding: 0, marginBottom: "0.85rem", flexWrap: "wrap" }}>
-          <div>
-            <small>SECURE COMMUNICATION &amp; PACKET INSPECTOR</small>
-            <h2>Inbound &amp; Outbound Traffic Stream ({data.packets.length})</h2>
+      <Card
+        eyebrow="SECURE COMMUNICATION & PACKET INSPECTOR"
+        title={`Inbound & Outbound Traffic Stream (${data.packets.length})`}
+        actions={
+          <div className="ss-row-wrap">
+            <Checkbox
+              label="Threats only"
+              checked={threatOnly}
+              onChange={setThreatOnly}
+            />
+            <div style={{ minWidth: 150 }}>
+              <Select
+                value={direction}
+                onChange={(e) => setDirection(e.target.value)}
+                aria-label="Filter traffic direction"
+              >
+                <option value="">All traffic</option>
+                <option value="Inbound">Inbound</option>
+                <option value="Outbound">Outbound</option>
+              </Select>
+            </div>
           </div>
-          <div style={{ display: "flex", gap: "0.6rem", alignItems: "center" }}>
-            <label style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
-              <input type="checkbox" checked={threatOnly} onChange={(e) => setThreatOnly(e.target.checked)} />
-              Threats only
-            </label>
-            <select value={direction} onChange={(e) => setDirection(e.target.value)} aria-label="Filter traffic direction">
-              <option value="">All traffic</option>
-              <option value="Inbound">Inbound</option>
-              <option value="Outbound">Outbound</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Time (UTC)</th>
-                <th>Dir</th>
-                <th>Source → Destination</th>
-                <th>Device</th>
-                <th>Size / Proto</th>
-                <th>Auth Status</th>
-                <th>Detail</th>
-                <th>Block</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.packets.map((p: any) => (
-                <tr key={p.id}>
-                  <td>{new Date(p.time).toLocaleTimeString("en-GB", { timeZone: "UTC" })}</td>
-                  <td>{p.direction}</td>
-                  <td><code>{p.src_addr} → {p.dst_addr}</code></td>
-                  <td><code>{p.device_uid}</code></td>
-                  <td>{p.packet_size} B · {p.protocol}</td>
-                  <td>
-                    <span className={`pill ${p.auth_status === "Authenticated" ? "" : "danger"}`}>
-                      {p.auth_status}
-                    </span>
-                  </td>
-                  <td>{p.detail} {p.simulated && <span className="pill warn">SIM</span>}</td>
-                  <td>
-                    {p.threat_type && p.device_uid !== "GCS-CTRL-01" && (
-                      <button
-                        className="danger-btn"
-                        disabled={busy || role === "viewer"}
-                        onClick={() => void toggleDevice(p.device_uid, "block")}
-                      >
-                        Block
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+        }
+      >
+        <DataTable
+          rows={data.packets}
+          rowKey={(p) => p.id}
+          empty={
+            <EmptyState
+              variant="shield"
+              description="No packets match the current filter."
+            />
+          }
+          columns={[
+            {
+              key: "time",
+              header: "Time (UTC)",
+              render: (p) => (
+                <span className="ss-mono" style={{ fontSize: 12.5 }}>
+                  {utcTime(p.time)}
+                </span>
+              ),
+            },
+            {
+              key: "dir",
+              header: "Dir",
+              render: (p) => (
+                <span className="ss-row-wrap" style={{ gap: 5 }}>
+                  {p.direction === "Inbound" ? (
+                    <ArrowDownLeft size={14} style={{ color: "var(--brand-600)" }} aria-hidden="true" />
+                  ) : (
+                    <ArrowUpRight size={14} style={{ color: "var(--ok)" }} aria-hidden="true" />
+                  )}
+                  <span>{p.direction}</span>
+                </span>
+              ),
+            },
+            {
+              key: "addr",
+              header: "Source → Destination",
+              render: (p) => (
+                <code className="ss-mono" style={{ fontSize: 12 }}>
+                  {p.src_addr} → {p.dst_addr}
+                </code>
+              ),
+            },
+            {
+              key: "dev",
+              header: "Device",
+              render: (p) => <code className="ss-mono">{p.device_uid}</code>,
+            },
+            {
+              key: "proto",
+              header: "Size / Proto",
+              render: (p) => (
+                <span className="ss-mono" style={{ fontSize: 12 }}>
+                  {p.packet_size} B · {p.protocol}
+                </span>
+              ),
+            },
+            {
+              key: "auth",
+              header: "Auth Status",
+              render: (p) => (
+                <Badge tone={p.auth_status === "Authenticated" ? "ok" : "danger"}>
+                  {p.auth_status}
+                </Badge>
+              ),
+            },
+            {
+              key: "detail",
+              header: "Detail",
+              render: (p) => (
+                <span className="ss-row-wrap" style={{ gap: 6 }}>
+                  <span>{p.detail}</span>
+                  {p.simulated && <SimBadge label="SIM" />}
+                </span>
+              ),
+            },
+            {
+              key: "block",
+              header: "Block",
+              render: (p) =>
+                p.threat_type && p.device_uid !== "GCS-CTRL-01" ? (
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    disabled={busy || role === "viewer"}
+                    viewerLocked={role === "viewer"}
+                    onClick={() => void toggleDevice(p.device_uid, "block")}
+                  >
+                    Block
+                  </Button>
+                ) : null,
+            },
+          ]}
+        />
+      </Card>
     </div>
   );
 }

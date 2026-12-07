@@ -1,3 +1,21 @@
+import {
+  Activity,
+  AlertTriangle,
+  BellRing,
+  Cpu,
+  Network,
+  Plane,
+  Radar,
+  ShieldAlert,
+} from "lucide-react";
+import { ThreatBanner } from "../components/layout/ThreatBanner";
+import { SeverityBadge, SimBadge, StatusBadge } from "../components/ui/Badge";
+import { Button } from "../components/ui/Button";
+import { Card } from "../components/ui/Card";
+import { DataTable } from "../components/ui/DataTable";
+import { EmptyState } from "../components/ui/EmptyState";
+import { StatCard } from "../components/ui/StatCard";
+import { utcTime } from "../lib/format";
 import type { DashboardData, NavSection } from "../types";
 
 export function DashboardOverview({
@@ -9,13 +27,13 @@ export function DashboardOverview({
 }) {
   if (!dashboard) return null;
   const s = dashboard.stats;
-  const netCls =
+  const netTone =
     s.network_security_status === "Compromised"
       ? "danger"
       : s.network_security_status === "Warning"
         ? "warn"
         : "ok";
-  const gpsCls =
+  const gpsTone =
     s.gps_security_status === "Under Attack"
       ? "danger"
       : s.gps_security_status === "Alert"
@@ -23,130 +41,168 @@ export function DashboardOverview({
         : "ok";
 
   return (
-    <section aria-label="Security dashboard summary" style={{ marginBottom: "1.25rem" }}>
-      <div className="kpi-grid">
-        <button className="kpi-card" onClick={() => onNavigate("drones")}>
-          <small>REGISTERED DRONES</small>
-          <strong>{s.total_registered}</strong>
-          <span>Manage fleet registry</span>
-        </button>
-        <button className="kpi-card ok" onClick={() => onNavigate("health")}>
-          <small>CURRENTLY ACTIVE</small>
-          <strong>{s.active_drones}</strong>
-          <span>{s.normal_drones} operating normally</span>
-        </button>
-        <button
-          className={`kpi-card ${s.spoofed_drones > 0 ? "danger" : "ok"}`}
+    <section aria-label="Security dashboard summary" className="ss-stack">
+      <ThreatBanner dashboard={dashboard} />
+
+      <div className="ss-kpi-grid">
+        <StatCard
+          label="REGISTERED DRONES"
+          value={s.total_registered}
+          sub="Manage fleet registry"
+          icon={<Plane size={16} />}
+          tone="neutral"
+          onClick={() => onNavigate("drones")}
+        />
+        <StatCard
+          label="CURRENTLY ACTIVE"
+          value={s.active_drones}
+          sub={`${s.normal_drones} operating normally`}
+          icon={<Activity size={16} />}
+          tone="ok"
+          onClick={() => onNavigate("health")}
+        />
+        <StatCard
+          label="GPS SPOOFED DRONES"
+          value={s.spoofed_drones}
+          sub={
+            s.spoofed_drones > 0 ? "Hold / recovery active" : "All corridors clean"
+          }
+          icon={<Cpu size={16} />}
+          tone={s.spoofed_drones > 0 ? "danger" : "ok"}
           onClick={() => onNavigate("ml")}
-        >
-          <small>GPS SPOOFED DRONES</small>
-          <strong>{s.spoofed_drones}</strong>
-          <span>{s.spoofed_drones > 0 ? "Hold / recovery active" : "All corridors clean"}</span>
-        </button>
-        <button
-          className={`kpi-card ${s.total_cyberattacks > 0 ? "warn" : "ok"}`}
+        />
+        <StatCard
+          label="DETECTED CYBERATTACKS"
+          value={s.total_cyberattacks}
+          sub="Across GPS & network links"
+          icon={<ShieldAlert size={16} />}
+          tone={s.total_cyberattacks > 0 ? "warn" : "ok"}
           onClick={() => onNavigate("logs")}
-        >
-          <small>DETECTED CYBERATTACKS</small>
-          <strong>{s.total_cyberattacks}</strong>
-          <span>Across GPS &amp; network links</span>
-        </button>
-        <button
-          className={`kpi-card ${s.critical_alerts > 0 ? "danger" : "ok"}`}
+        />
+        <StatCard
+          label="CRITICAL / HIGH ALERTS"
+          value={s.critical_alerts}
+          sub={`${s.active_alerts} total active alerts`}
+          icon={<BellRing size={16} />}
+          tone={s.critical_alerts > 0 ? "danger" : "ok"}
           onClick={() => onNavigate("alerts")}
-        >
-          <small>CRITICAL / HIGH ALERTS</small>
-          <strong>{s.critical_alerts}</strong>
-          <span>{s.active_alerts} total active alerts</span>
-        </button>
-        <button className={`kpi-card ${netCls}`} onClick={() => onNavigate("network")}>
-          <small>NETWORK SECURITY</small>
-          <strong>{s.network_security_status}</strong>
-          <span>AES-256-GCM link status</span>
-        </button>
-        <button className={`kpi-card ${gpsCls}`} onClick={() => onNavigate("tracking")}>
-          <small>GPS SECURITY STATUS</small>
-          <strong>{s.gps_security_status}</strong>
-          <span>ML + corridor verification</span>
-        </button>
+        />
+        <StatCard
+          label="NETWORK SECURITY"
+          value={s.network_security_status}
+          sub="AES-256-GCM link status"
+          icon={<Network size={16} />}
+          tone={netTone}
+          onClick={() => onNavigate("network")}
+        />
+        <StatCard
+          label="GPS SECURITY STATUS"
+          value={s.gps_security_status}
+          sub="ML + corridor verification"
+          icon={<Radar size={16} />}
+          tone={gpsTone}
+          onClick={() => onNavigate("tracking")}
+        />
       </div>
 
-      <div className="grid-2">
-        <div className="card">
-          <div className="sectionHead" style={{ padding: 0, marginBottom: "0.75rem" }}>
-            <div>
-              <small>THREAT FEED</small>
-              <h2>Recent attack history</h2>
-            </div>
-            <button onClick={() => onNavigate("alerts")}>Alert Centre</button>
-          </div>
-          {dashboard.recent_attacks.length === 0 ? (
-            <p style={{ color: "var(--muted)", margin: 0 }}>
-              No cyberattacks detected yet. Use Attack Simulation or Flight Watch scenarios to test defenses.
-            </p>
-          ) : (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Alert</th>
-                    <th>Drone</th>
-                    <th>Attack Type</th>
-                    <th>Severity</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {dashboard.recent_attacks.slice(0, 6).map((a) => (
-                    <tr key={a.id}>
-                      <td>
-                        <code>{a.alert_code}</code> {a.simulated && <span className="pill warn">SIM</span>}
-                      </td>
-                      <td>{a.drone_name}</td>
-                      <td>{a.attack_type}</td>
-                      <td>
-                        <span className={"severity " + a.severity}>{a.severity}</span>
-                      </td>
-                      <td>{a.status}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+      <div className="ss-grid-2">
+        <Card
+          eyebrow="THREAT FEED"
+          title="Recent attack history"
+          actions={
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => onNavigate("alerts")}
+            >
+              Alert Centre
+            </Button>
+          }
+        >
+          <DataTable
+            rows={dashboard.recent_attacks.slice(0, 6)}
+            rowKey={(a) => a.id}
+            empty={
+              <EmptyState
+                variant="shield"
+                description="No cyberattacks detected yet. Use Attack Simulation or Flight Watch scenarios to test defenses."
+              />
+            }
+            columns={[
+              {
+                key: "alert",
+                header: "Alert",
+                render: (a) => (
+                  <span className="ss-row-wrap" style={{ gap: 6 }}>
+                    <code className="ss-mono">{a.alert_code}</code>
+                    {a.simulated && <SimBadge label="SIM" />}
+                  </span>
+                ),
+              },
+              { key: "drone", header: "Drone", render: (a) => a.drone_name },
+              { key: "type", header: "Attack Type", render: (a) => a.attack_type },
+              {
+                key: "sev",
+                header: "Severity",
+                render: (a) => <SeverityBadge severity={a.severity} />,
+              },
+              {
+                key: "status",
+                header: "Status",
+                render: (a) => <StatusBadge status={a.status} kind="alert" />,
+              },
+            ]}
+          />
+        </Card>
 
-        <div className="card">
-          <div className="sectionHead" style={{ padding: 0, marginBottom: "0.75rem" }}>
-            <div>
-              <small>TELEMETRY STREAM</small>
-              <h2>Latest drone activity</h2>
-            </div>
-            <button onClick={() => onNavigate("logs")}>All Logs</button>
-          </div>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Time (UTC)</th>
-                  <th>Drone</th>
-                  <th>Event</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {dashboard.latest_activity.slice(0, 6).map((e) => (
-                  <tr key={e.id}>
-                    <td>{new Date(e.time).toLocaleTimeString("en-GB", { timeZone: "UTC" })}</td>
-                    <td>{e.drone_name}</td>
-                    <td>{e.kind}</td>
-                    <td>{e.status}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <Card
+          eyebrow="TELEMETRY STREAM"
+          title="Latest drone activity"
+          actions={
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => onNavigate("logs")}
+            >
+              All Logs
+            </Button>
+          }
+        >
+          <DataTable
+            rows={dashboard.latest_activity.slice(0, 6)}
+            rowKey={(e) => e.id}
+            empty={
+              <EmptyState
+                variant="radar"
+                description="No activity recorded yet."
+                action={
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={<AlertTriangle size={14} />}
+                    onClick={() => onNavigate("simulation")}
+                  >
+                    Open Cyber Range
+                  </Button>
+                }
+              />
+            }
+            columns={[
+              {
+                key: "time",
+                header: "Time (UTC)",
+                render: (e) => (
+                  <span className="ss-mono" style={{ fontSize: 12.5 }}>
+                    {utcTime(e.time)}
+                  </span>
+                ),
+              },
+              { key: "drone", header: "Drone", render: (e) => e.drone_name },
+              { key: "event", header: "Event", render: (e) => e.kind },
+              { key: "status", header: "Status", render: (e) => e.status },
+            ]}
+          />
+        </Card>
       </div>
     </section>
   );

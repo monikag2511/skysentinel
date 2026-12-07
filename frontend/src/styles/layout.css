@@ -1,0 +1,126 @@
+.ss-shell {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.ss-content-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ss-main {
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-5) var(--space-7);
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.ss-stack {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.ss-stack-sm {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.ss-row-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ss-row-between {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.ss-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5);
+}
+
+.ss-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.ss-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: var(--space-4);
+}
+
+.ss-dashboard-hero-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.ss-hero-banner-slot {
+  grid-column: span 12;
+}
+
+.ss-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.ss-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--r-md);
+  background: var(--danger-soft);
+  border: 1px solid rgba(229, 67, 45, 0.3);
+  color: var(--danger-ink);
+  font-weight: 500;
+}
+
+@media (max-width: 1279px) {
+  .ss-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ss-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  .ss-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ss-grid-2,
+  .ss-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .ss-main {
+    padding: var(--space-4) var(--space-4) var(--space-6);
+    gap: var(--space-4);
+  }
+  .ss-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+}

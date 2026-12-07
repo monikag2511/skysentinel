@@ -1,0 +1,95 @@
+:root {
+  color-scheme: light;
+
+  /* Typography */
+  --font-display: "Fraunces Variable", Georgia, "Times New Roman", serif;
+  --font-sans: "Manrope Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Surfaces */
+  --bg: #f4f7fb;
+  --bg-tint: #eaf1fa;
+  --surface: #ffffff;
+  --surface-2: #f8fafd;
+  --surface-sunken: #eef3f9;
+  --border: #e1e8f1;
+  --border-strong: #cbd6e4;
+
+  /* Ink */
+  --ink: #0e1a2b;
+  --ink-2: #33445c;
+  --muted: #5d6e86;
+  --faint: #8a99ae;
+
+  /* Brand (sky blue) */
+  --brand-50: #eaf3ff;
+  --brand-100: #d3e6ff;
+  --brand-200: #a9ccff;
+  --brand-500: #2f7bef;
+  --brand-600: #1d63d6;
+  --brand-700: #1750b0;
+
+  /* Semantic: fill / soft background / readable ink */
+  --ok: #12a594;
+  --ok-soft: #e2f6f3;
+  --ok-ink: #0a6b5f;
+  --info: #1b9ad6;
+  --info-soft: #e4f4fc;
+  --info-ink: #0b6a99;
+  --warn: #f2a900;
+  --warn-soft: #fff4d9;
+  --warn-ink: #8a5300;
+  --high: #f97316;
+  --high-soft: #ffede0;
+  --high-ink: #a8420a;
+  --danger: #e5432d;
+  --danger-soft: #fdece8;
+  --danger-ink: #b42318;
+  --critical: #d92d20;
+
+  /* Map / chart semantics */
+  --route-expected: #0e9f8e;
+  --route-reported: #e5432d;
+  --route-other: #9aa9bd;
+  --chart-1: #1d63d6;
+  --chart-2: #12a594;
+  --chart-3: #f97316;
+  --chart-4: #7a5af8;
+  --chart-5: #f2a900;
+  --chart-6: #8a99ae;
+
+  /* Elevation */
+  --shadow-1: 0 1px 2px rgba(16, 35, 63, 0.05), 0 1px 1px rgba(16, 35, 63, 0.03);
+  --shadow-2: 0 1px 2px rgba(16, 35, 63, 0.04), 0 10px 28px -14px rgba(16, 35, 63, 0.16);
+  --shadow-3: 0 2px 4px rgba(16, 35, 63, 0.05), 0 22px 48px -16px rgba(16, 35, 63, 0.22);
+  --ring: 0 0 0 3px rgba(47, 123, 239, 0.35);
+
+  /* Shape & spacing (4px base) */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 24px;
+  --r-pill: 999px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 140ms;
+  --dur-base: 260ms;
+  --dur-slow: 480ms;
+
+  /* Layers */
+  --z-sticky: 20;
+  --z-sidebar: 40;
+  --z-drawer: 60;
+  --z-modal: 70;
+  --z-toast: 80;
+}

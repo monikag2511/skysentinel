@@ -1,5 +1,21 @@
+import {
+  Activity,
+  FlaskConical,
+  KeyRound,
+  LifeBuoy,
+  MapPinOff,
+  Radio,
+  ShieldAlert,
+  WifiOff,
+} from "lucide-react";
 import { useState } from "react";
-import type { Drone } from "../types";
+import { SeverityBadge, SimBadge } from "../components/ui/Badge";
+import { Button } from "../components/ui/Button";
+import { Card } from "../components/ui/Card";
+import { Field, Select } from "../components/ui/Field";
+import { Stepper } from "../components/ui/Stepper";
+import { useToast } from "../context/ToastContext";
+import type { Drone, SimulationResult } from "../types";
 
 const ATTACK_OPTIONS = [
   {
@@ -46,6 +62,25 @@ const ATTACK_OPTIONS = [
   },
 ];
 
+function attackIcon(key: string) {
+  switch (key) {
+    case "gps_spoofing":
+      return <Radio size={18} />;
+    case "unauthorized_device":
+      return <KeyRound size={18} />;
+    case "packet_injection":
+      return <ShieldAlert size={18} />;
+    case "replay_attack":
+      return <Activity size={18} />;
+    case "suspicious_traffic":
+      return <FlaskConical size={18} />;
+    case "abnormal_location":
+      return <MapPinOff size={18} />;
+    default:
+      return <WifiOff size={18} />;
+  }
+}
+
 export function SimulationPage({
   fleet,
   role,
@@ -59,101 +94,157 @@ export function SimulationPage({
   onChanged: () => Promise<void>;
   onNavigateRecovery: () => void;
 }) {
+  const { pushToast } = useToast();
   const [droneId, setDroneId] = useState(fleet[0]?.id ?? 0);
   const [busyKey, setBusyKey] = useState("");
-  const [lastResult, setLastResult] = useState<any | null>(null);
+  const [lastResult, setLastResult] = useState<SimulationResult | null>(null);
   const [error, setError] = useState("");
 
   async function trigger(attackKey: string) {
     setBusyKey(attackKey);
     setError("");
     try {
-      const res = await requestApi("simulations/run", {
+      const res: SimulationResult = await requestApi("simulations/run", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Sky-Command": "1" },
         body: JSON.stringify({ drone_id: droneId, attack_type: attackKey }),
       });
       setLastResult(res);
+      pushToast(
+        `Simulation finished: ${ATTACK_OPTIONS.find((a) => a.key === res.attack_type)?.label ?? res.attack_type}`,
+        "warn",
+      );
       await onChanged();
     } catch (e) {
-      setError((e as Error).message);
+      const msg = (e as Error).message;
+      setError(msg);
+      pushToast(msg, "error");
     } finally {
       setBusyKey("");
     }
   }
 
   return (
-    <div style={{ display: "grid", gap: "1rem" }}>
-      <div className="card">
-        <div className="sectionHead" style={{ padding: 0, marginBottom: "0.75rem", flexWrap: "wrap" }}>
-          <div>
-            <small>CONTROLLED CYBER RANGE · [SIMULATED EVENTS ONLY]</small>
-            <h2>Attack Simulation Centre</h2>
+    <div className="ss-stack">
+      <Card
+        eyebrow="CONTROLLED CYBER RANGE · [SIMULATED EVENTS ONLY]"
+        title="Attack Simulation Centre"
+        actions={
+          <Field label="Target Drone" htmlFor="sim-target-drone">
+            <Select
+              id="sim-target-drone"
+              value={droneId}
+              onChange={(e) => setDroneId(Number(e.target.value))}
+              aria-label="Simulation target drone"
+            >
+              {fleet.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.code ?? `DRN-00${d.id + 1}`} · {d.name} ({d.mode})
+                </option>
+              ))}
+            </Select>
+          </Field>
+        }
+      >
+        <div className="ss-stack-sm">
+          <div
+            className="ss-row-wrap"
+            style={{
+              padding: "8px 12px",
+              borderRadius: "var(--r-sm)",
+              background: "var(--warn-soft)",
+              color: "var(--warn-ink)",
+              fontWeight: 600,
+              fontSize: 13,
+            }}
+          >
+            <SimBadge label="SIMULATED" />
+            <span>Sandbox — no real aircraft are affected</span>
           </div>
-          <div style={{ display: "flex", gap: "0.6rem", alignItems: "center" }}>
-            <label>
-              Target Drone{" "}
-              <select
-                value={droneId}
-                onChange={(e) => setDroneId(Number(e.target.value))}
-                aria-label="Simulation target drone"
-              >
-                {fleet.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.code ?? `DRN-00${d.id + 1}`} · {d.name} ({d.mode})
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+          <p style={{ color: "var(--ink-2)" }}>
+            All actions here are clearly tagged <strong>[SIMULATED]</strong>. Each
+            simulation executes the full end-to-end pipeline: activity
+            generation, ML/crypto/network analysis, threat classification,
+            security alert creation, dashboard update, log persistence, and
+            recovery recommendation.
+          </p>
         </div>
-        <p style={{ color: "var(--muted)", margin: 0 }}>
-          All actions here are clearly tagged <strong>[SIMULATED]</strong>. Each simulation executes the full end-to-end pipeline: activity generation, ML/crypto/network analysis, threat classification, security alert creation, dashboard update, log persistence, and recovery recommendation.
-        </p>
-      </div>
+      </Card>
 
-      {error && <p className="error" role="alert">{error}</p>}
-
-      {lastResult && (
-        <div className="card" style={{ borderColor: "rgba(245,158,11,0.5)" }}>
-          <div className="sectionHead" style={{ padding: 0, marginBottom: "0.5rem" }}>
-            <div>
-              <small>[SIMULATED] EXECUTION TRACE</small>
-              <h2>Completed: {ATTACK_OPTIONS.find((a) => a.key === lastResult.attack_type)?.label}</h2>
-            </div>
-            <button className="primary" onClick={onNavigateRecovery}>
-              Open Recovery Console
-            </button>
-          </div>
-          <ul style={{ margin: "0.5rem 0 0", paddingLeft: "1.2rem", display: "grid", gap: "0.3rem" }}>
-            {lastResult.steps.map((s: string, idx: number) => (
-              <li key={idx} style={{ display: "list-item", border: 0, padding: "0.15rem 0" }}>{s}</li>
-            ))}
-          </ul>
+      {error && (
+        <div className="ss-error-banner error" role="alert">
+          {error}
         </div>
       )}
 
-      <div className="grid-3">
-        {ATTACK_OPTIONS.map((opt) => (
-          <div key={opt.key} className="card" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "0.8rem" }}>
-            <div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.4rem" }}>
-                <span className="pill warn">SIMULATED</span>
-                <span className={"severity " + opt.severity}>{opt.severity}</span>
-              </div>
-              <h3>{opt.label}</h3>
-              <p style={{ color: "var(--muted)", fontSize: "0.88rem", margin: "0.35rem 0 0" }}>
-                {opt.desc}
-              </p>
-            </div>
-            <button
-              className="danger-btn"
-              disabled={Boolean(busyKey) || role === "viewer"}
-              onClick={() => void trigger(opt.key)}
+      {lastResult && (
+        <Card
+          variant="tinted"
+          tone="warn"
+          eyebrow="[SIMULATED] EXECUTION TRACE"
+          title={`Completed: ${ATTACK_OPTIONS.find((a) => a.key === lastResult.attack_type)?.label}`}
+          actions={
+            <Button
+              variant="primary"
+              icon={<LifeBuoy size={15} />}
+              onClick={onNavigateRecovery}
             >
-              {busyKey === opt.key ? "Simulating…" : `Simulate ${opt.label}`}
-            </button>
-          </div>
+              Open Recovery Console
+            </Button>
+          }
+        >
+          <Stepper steps={lastResult.steps} />
+        </Card>
+      )}
+
+      <div className="ss-grid-3">
+        {ATTACK_OPTIONS.map((opt) => (
+          <Card
+            key={opt.key}
+            compact
+            variant="interactive"
+            actions={
+              <div className="ss-row-between" style={{ width: "100%" }}>
+                <SimBadge label="SIMULATED" />
+                <SeverityBadge severity={opt.severity} />
+              </div>
+            }
+            footer={
+              <Button
+                variant="danger"
+                style={{ width: "100%" }}
+                loading={busyKey === opt.key}
+                disabled={Boolean(busyKey) || role === "viewer"}
+                viewerLocked={role === "viewer"}
+                onClick={() => void trigger(opt.key)}
+              >
+                {busyKey === opt.key ? "Simulating…" : `Simulate ${opt.label}`}
+              </Button>
+            }
+          >
+            <div className="ss-stack-sm">
+              <div className="ss-row-wrap" style={{ gap: 8 }}>
+                <span
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: "var(--r-sm)",
+                    background: "var(--danger-soft)",
+                    color: "var(--danger-ink)",
+                    display: "grid",
+                    placeItems: "center",
+                  }}
+                  aria-hidden="true"
+                >
+                  {attackIcon(opt.key)}
+                </span>
+                <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--ink)" }}>
+                  {opt.label}
+                </h3>
+              </div>
+              <p style={{ color: "var(--muted)", fontSize: 13.5 }}>{opt.desc}</p>
+            </div>
+          </Card>
         ))}
       </div>
     </div>
