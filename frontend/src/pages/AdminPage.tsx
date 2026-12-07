@@ -1,5 +1,21 @@
+import {
+  BellRing,
+  Lock,
+  Network,
+  Plane,
+  Save,
+  ScrollText,
+  Unlock,
+} from "lucide-react";
 import { useEffect, useState } from "react";
-import type { NavSection } from "../types";
+import { Badge } from "../components/ui/Badge";
+import { Button } from "../components/ui/Button";
+import { Card } from "../components/ui/Card";
+import { DataTable } from "../components/ui/DataTable";
+import { Field, Input, Select } from "../components/ui/Field";
+import { useToast } from "../context/ToastContext";
+import { dateTime } from "../lib/format";
+import type { AuditLogItem, NavSection, Thresholds } from "../types";
 
 export function AdminPage({
   role,
@@ -12,10 +28,11 @@ export function AdminPage({
   onChanged: () => Promise<void>;
   onNavigate: (s: NavSection) => void;
 }) {
+  const { pushToast } = useToast();
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
-  const [thresholds, setThresholds] = useState<any | null>(null);
-  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [thresholds, setThresholds] = useState<Thresholds | null>(null);
+  const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -30,7 +47,7 @@ export function AdminPage({
   }
 
   useEffect(() => {
-    load().catch((e) => setError(e.message));
+    load().catch((e) => setError((e as Error).message));
   }, [role]);
 
   async function login(e: React.FormEvent) {
@@ -45,11 +62,15 @@ export function AdminPage({
         body: JSON.stringify({ username, password }),
       });
       setPassword("");
-      setNotice(`Signed in as ${res.username} (${res.role}).`);
+      const msg = `Signed in as ${res.username} (${res.role}).`;
+      setNotice(msg);
+      pushToast(msg, "success");
       await onChanged();
       await load();
     } catch (err) {
-      setError((err as Error).message);
+      const msg = (err as Error).message;
+      setError(msg);
+      pushToast(msg, "error");
     } finally {
       setBusy(false);
     }
@@ -61,11 +82,16 @@ export function AdminPage({
     setNotice("");
     try {
       await requestApi("auth/logout", { method: "POST" });
-      setNotice("Signed out. Sensitive operations are now restricted (viewer mode).");
+      const msg =
+        "Signed out. Sensitive operations are now restricted (viewer mode).";
+      setNotice(msg);
+      pushToast(msg, "info");
       await onChanged();
       await load();
     } catch (err) {
-      setError((err as Error).message);
+      const msg = (err as Error).message;
+      setError(msg);
+      pushToast(msg, "error");
     } finally {
       setBusy(false);
     }
@@ -84,168 +110,278 @@ export function AdminPage({
         body: JSON.stringify(thresholds),
       });
       setThresholds(res.thresholds);
-      setNotice("Detection thresholds updated across all monitoring modules.");
+      const msg =
+        "Detection thresholds updated across all monitoring modules.";
+      setNotice(msg);
+      pushToast(msg, "success");
       await onChanged();
       await load();
     } catch (err) {
-      setError((err as Error).message);
+      const msg = (err as Error).message;
+      setError(msg);
+      pushToast(msg, "error");
     } finally {
       setBusy(false);
     }
   }
 
+  const thresholdMeta: {
+    key: keyof Thresholds;
+    label: string;
+    min: number;
+    max: number;
+    step: number;
+    helper: string;
+  }[] = [
+    {
+      key: "deviation_threshold_m",
+      label: "Route Deviation (m)",
+      min: 25,
+      max: 1000,
+      step: 5,
+      helper: "Corridor offset triggering deviation alert",
+    },
+    {
+      key: "spoof_score_threshold",
+      label: "ML Spoof Score (0-1)",
+      min: 0.1,
+      max: 0.99,
+      step: 0.05,
+      helper: "Random Forest probability threshold",
+    },
+    {
+      key: "speed_threshold_kmh",
+      label: "Max Speed (km/h)",
+      min: 30,
+      max: 300,
+      step: 5,
+      helper: "Physical velocity limit",
+    },
+    {
+      key: "accel_threshold_ms2",
+      label: "Max Accel (m/s²)",
+      min: 1,
+      max: 50,
+      step: 0.1,
+      helper: "IMU acceleration anomaly limit",
+    },
+    {
+      key: "rate_limit_per_sec",
+      label: "Packet Rate Limit (/s)",
+      min: 1,
+      max: 60,
+      step: 1,
+      helper: "Telemetry flood threshold per device",
+    },
+    {
+      key: "low_battery_pct",
+      label: "Low Battery Warning (%)",
+      min: 5,
+      max: 50,
+      step: 1,
+      helper: "Triggers fleet health battery warning",
+    },
+  ];
+
   return (
-    <div style={{ display: "grid", gap: "1rem" }}>
-      {error && <p className="error" role="alert">{error}</p>}
-      {notice && <p className="notice" role="status">{notice}</p>}
-
-      <div className="grid-2">
-        <div className="card">
-          <small>ADMIN AUTHENTICATION &amp; ACCESS CONTROL</small>
-          <h2>Session Control ({role === "operator" ? "Administrator Unlocked" : "Read-Only Viewer"})</h2>
-          <p style={{ color: "var(--muted)", fontSize: "0.88rem" }}>
-            Sensitive operations (drone CRUD, threshold changes, device blocking, attack simulation, recovery, alert resolution) require Administrator/Operator privileges. Use your configured <code>SKY_OPERATOR_PASSWORD</code> (or <code>skysentinel-admin</code> if unset in dev).
-          </p>
-          <form onSubmit={login} style={{ display: "grid", gap: "0.65rem" }}>
-            <label>
-              Username
-              <select value={username} onChange={(e) => setUsername(e.target.value)} style={{ width: "100%", marginTop: "0.25rem" }}>
-                <option value="admin">admin (Full Control)</option>
-                <option value="operator">operator (Full Control)</option>
-                <option value="viewer">viewer (Read-Only)</option>
-              </select>
-            </label>
-            <label>
-              Password
-              <input
-                type="password"
-                required
-                placeholder="Enter role password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                style={{ width: "100%", marginTop: "0.25rem" }}
-              />
-            </label>
-            <div style={{ display: "flex", gap: "0.5rem" }}>
-              <button className="primary" type="submit" disabled={busy}>Admin Login</button>
-              <button className="danger-btn" type="button" disabled={busy} onClick={() => void logout()}>
-                Logout (Lock Controls)
-              </button>
-            </div>
-          </form>
+    <div className="ss-stack">
+      {error && (
+        <div className="ss-error-banner error" role="alert">
+          {error}
         </div>
+      )}
+      {notice && (
+        <div
+          className="ss-card ss-card-compact ss-card-tinted ss-card-tone-ok"
+          role="status"
+          style={{ color: "var(--ok-ink)", fontWeight: 600 }}
+        >
+          {notice}
+        </div>
+      )}
 
-        <div className="card">
-          <small>DETECTION THRESHOLD CONFIGURATION</small>
-          <h2>Security &amp; ML Thresholds</h2>
-          {thresholds && (
-            <form onSubmit={saveThresholds} style={{ display: "grid", gap: "0.6rem", marginTop: "0.5rem" }}>
-              <div className="grid-2">
-                <label>
-                  Route Deviation (m)
-                  <input
-                    type="number"
-                    value={thresholds.deviation_threshold_m}
-                    onChange={(e) => setThresholds({ ...thresholds, deviation_threshold_m: Number(e.target.value) })}
-                    style={{ width: "100%" }}
-                  />
-                </label>
-                <label>
-                  ML Spoof Score (0-1)
-                  <input
-                    type="number"
-                    step="0.05"
-                    min="0.1"
-                    max="0.99"
-                    value={thresholds.spoof_score_threshold}
-                    onChange={(e) => setThresholds({ ...thresholds, spoof_score_threshold: Number(e.target.value) })}
-                    style={{ width: "100%" }}
-                  />
-                </label>
-                <label>
-                  Max Speed (km/h)
-                  <input
-                    type="number"
-                    value={thresholds.speed_threshold_kmh}
-                    onChange={(e) => setThresholds({ ...thresholds, speed_threshold_kmh: Number(e.target.value) })}
-                    style={{ width: "100%" }}
-                  />
-                </label>
-                <label>
-                  Max Accel (m/s²)
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={thresholds.accel_threshold_ms2}
-                    onChange={(e) => setThresholds({ ...thresholds, accel_threshold_ms2: Number(e.target.value) })}
-                    style={{ width: "100%" }}
-                  />
-                </label>
-                <label>
-                  Packet Rate Limit (/s)
-                  <input
-                    type="number"
-                    value={thresholds.rate_limit_per_sec}
-                    onChange={(e) => setThresholds({ ...thresholds, rate_limit_per_sec: Number(e.target.value) })}
-                    style={{ width: "100%" }}
-                  />
-                </label>
-                <label>
-                  Low Battery Warning (%)
-                  <input
-                    type="number"
-                    value={thresholds.low_battery_pct}
-                    onChange={(e) => setThresholds({ ...thresholds, low_battery_pct: Number(e.target.value) })}
-                    style={{ width: "100%" }}
-                  />
-                </label>
+      <div className="ss-grid-2">
+        <Card
+          eyebrow="ADMIN AUTHENTICATION & ACCESS CONTROL"
+          title={`Session Control (${role === "operator" ? "Administrator Unlocked" : "Read-Only Viewer"})`}
+          actions={
+            <Badge
+              tone={role === "operator" ? "ok" : "warn"}
+              icon={
+                role === "operator" ? (
+                  <Unlock size={13} />
+                ) : (
+                  <Lock size={13} />
+                )
+              }
+            >
+              {role}
+            </Badge>
+          }
+        >
+          <div className="ss-stack-sm">
+            <p style={{ color: "var(--muted)", fontSize: 13.5 }}>
+              Sensitive operations (drone CRUD, threshold changes, device
+              blocking, attack simulation, recovery, alert resolution) require
+              Administrator/Operator privileges. Use the operator password
+              configured for this environment.
+            </p>
+            <form onSubmit={login} className="ss-stack-sm">
+              <Field label="Username" htmlFor="admin-username">
+                <Select
+                  id="admin-username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                >
+                  <option value="admin">admin (Full Control)</option>
+                  <option value="operator">operator (Full Control)</option>
+                  <option value="viewer">viewer (Read-Only)</option>
+                </Select>
+              </Field>
+              <Field label="Password" htmlFor="admin-password">
+                <Input
+                  id="admin-password"
+                  type="password"
+                  required
+                  placeholder="Enter role password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </Field>
+              <div className="ss-row-wrap">
+                <Button variant="primary" type="submit" loading={busy}>
+                  Admin Login
+                </Button>
+                <Button
+                  variant="danger"
+                  disabled={busy}
+                  onClick={() => void logout()}
+                >
+                  Logout (Lock Controls)
+                </Button>
               </div>
-              <button className="primary" type="submit" disabled={busy || role === "viewer"}>
+            </form>
+          </div>
+        </Card>
+
+        <Card
+          eyebrow="DETECTION THRESHOLD CONFIGURATION"
+          title="Security & ML Thresholds"
+        >
+          {thresholds && (
+            <form onSubmit={saveThresholds} className="ss-stack-sm">
+              <div className="ss-grid-2">
+                {thresholdMeta.map((item) => (
+                  <Field
+                    key={item.key}
+                    label={item.label}
+                    htmlFor={`thresh-${item.key}`}
+                    helper={item.helper}
+                  >
+                    <Input
+                      id={`thresh-${item.key}`}
+                      type="number"
+                      min={item.min}
+                      max={item.max}
+                      step={item.step}
+                      value={thresholds[item.key]}
+                      onChange={(e) =>
+                        setThresholds({
+                          ...thresholds,
+                          [item.key]: Number(e.target.value),
+                        })
+                      }
+                    />
+                    <input
+                      type="range"
+                      aria-label={`${item.label} slider`}
+                      min={item.min}
+                      max={item.max}
+                      step={item.step}
+                      value={thresholds[item.key]}
+                      onChange={(e) =>
+                        setThresholds({
+                          ...thresholds,
+                          [item.key]: Number(e.target.value),
+                        })
+                      }
+                      style={{ accentColor: "var(--brand-600)", width: "100%" }}
+                    />
+                  </Field>
+                ))}
+              </div>
+              <Button
+                variant="primary"
+                type="submit"
+                loading={busy}
+                disabled={role === "viewer"}
+                viewerLocked={role === "viewer"}
+                icon={<Save size={15} />}
+              >
                 Save Thresholds
-              </button>
+              </Button>
             </form>
           )}
-        </div>
+        </Card>
       </div>
 
-      <div className="card">
-        <small>ADMINISTRATIVE QUICK LINKS</small>
-        <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", marginTop: "0.5rem" }}>
-          <button onClick={() => onNavigate("drones")}>Manage Registered Drones</button>
-          <button onClick={() => onNavigate("network")}>Manage Trusted Devices</button>
-          <button onClick={() => onNavigate("alerts")}>Manage Security Alerts</button>
-          <button onClick={() => onNavigate("logs")}>View Security Events</button>
+      <Card eyebrow="ADMINISTRATIVE QUICK LINKS" title="Module Shortcuts">
+        <div className="ss-row-wrap">
+          <Button
+            icon={<Plane size={15} />}
+            onClick={() => onNavigate("drones")}
+          >
+            Manage Registered Drones
+          </Button>
+          <Button
+            icon={<Network size={15} />}
+            onClick={() => onNavigate("network")}
+          >
+            Manage Trusted Devices
+          </Button>
+          <Button
+            icon={<BellRing size={15} />}
+            onClick={() => onNavigate("alerts")}
+          >
+            Manage Security Alerts
+          </Button>
+          <Button
+            icon={<ScrollText size={15} />}
+            onClick={() => onNavigate("logs")}
+          >
+            View Security Events
+          </Button>
         </div>
-      </div>
+      </Card>
 
-      <div className="card">
-        <small>SYSTEM ACTIVITY AUDIT</small>
-        <h2>Administrator &amp; System Activity ({auditLogs.length})</h2>
-        <div className="table-wrap" style={{ marginTop: "0.75rem" }}>
-          <table>
-            <thead>
-              <tr>
-                <th>Time (UTC)</th>
-                <th>Actor</th>
-                <th>Action</th>
-                <th>Target</th>
-                <th>Detail</th>
-              </tr>
-            </thead>
-            <tbody>
-              {auditLogs.map((a) => (
-                <tr key={a.id}>
-                  <td>{new Date(a.time).toLocaleString()}</td>
-                  <td>{a.actor}</td>
-                  <td><code>{a.action}</code></td>
-                  <td>{a.target}</td>
-                  <td>{a.detail}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Card
+        eyebrow="SYSTEM ACTIVITY AUDIT"
+        title={`Administrator & System Activity (${auditLogs.length})`}
+      >
+        <DataTable
+          rows={auditLogs}
+          rowKey={(a) => a.id}
+          columns={[
+            {
+              key: "time",
+              header: "Time (UTC)",
+              render: (a) => (
+                <span className="ss-mono" style={{ fontSize: 12 }}>
+                  {dateTime(a.time)}
+                </span>
+              ),
+            },
+            { key: "actor", header: "Actor", render: (a) => a.actor },
+            {
+              key: "action",
+              header: "Action",
+              render: (a) => <code className="ss-mono">{a.action}</code>,
+            },
+            { key: "target", header: "Target", render: (a) => a.target },
+            { key: "detail", header: "Detail", render: (a) => a.detail },
+          ]}
+        />
+      </Card>
     </div>
   );
 }

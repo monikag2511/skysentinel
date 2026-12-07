@@ -1,5 +1,17 @@
+import { AlertTriangle, Download, FileText, MapPin } from "lucide-react";
 import { useState } from "react";
-import type { DashboardData, DroneHealth } from "../types";
+import { Badge, SeverityBadge, StatusBadge } from "../components/ui/Badge";
+import { Button } from "../components/ui/Button";
+import { Card } from "../components/ui/Card";
+import { DataTable } from "../components/ui/DataTable";
+import { RingGauge } from "../components/ui/Meter";
+import { SkeletonPage } from "../components/ui/Skeleton";
+import { utcTime } from "../lib/format";
+import type {
+  DashboardData,
+  DroneHealth,
+  DroneReportResponse,
+} from "../types";
 
 export function FleetHealthPage({
   dashboard,
@@ -10,7 +22,8 @@ export function FleetHealthPage({
   onSelectDrone: (id: number) => void;
   requestApi: (path: string) => Promise<any>;
 }) {
-  const [selectedReport, setSelectedReport] = useState<any | null>(null);
+  const [selectedReport, setSelectedReport] =
+    useState<DroneReportResponse | null>(null);
   const [loadingId, setLoadingId] = useState<number | null>(null);
 
   async function openReport(drone: DroneHealth) {
@@ -25,7 +38,9 @@ export function FleetHealthPage({
 
   function downloadDroneReport() {
     if (!selectedReport) return;
-    const blob = new Blob([JSON.stringify(selectedReport, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(selectedReport, null, 2)], {
+      type: "application/json",
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -34,170 +49,227 @@ export function FleetHealthPage({
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  if (!dashboard) return <p role="status">Loading fleet health telemetry…</p>;
+  if (!dashboard) {
+    return (
+      <SkeletonPage
+        kpis={3}
+        srText="Loading fleet health telemetry…"
+      />
+    );
+  }
 
   return (
-    <div style={{ display: "grid", gap: "1rem" }}>
-      <div className="card">
-        <div className="sectionHead" style={{ padding: 0, marginBottom: "1rem" }}>
-          <div>
-            <small>MULTI-DRONE &amp; HEALTH MONITORING</small>
-            <h2>Fleet Health &amp; Security Matrix</h2>
-          </div>
-          <span className="pill">{dashboard.drone_health.length} Drones Monitored</span>
-        </div>
-
-        <div className="grid-3">
+    <div className="ss-stack">
+      <Card
+        eyebrow="MULTI-DRONE & HEALTH MONITORING"
+        title="Fleet Health & Security Matrix"
+        actions={
+          <Badge tone="info">
+            {dashboard.drone_health.length} Drones Monitored
+          </Badge>
+        }
+      >
+        <div className="ss-grid-3">
           {dashboard.drone_health.map((d) => {
             const isDanger = d.security_status === "GPS Spoofed";
-            const isWarn = d.warnings.length > 0 || d.security_status === "Network Warning";
+            const isWarn =
+              d.warnings.length > 0 || d.security_status === "Network Warning";
+            const tone = isDanger ? "danger" : isWarn ? "warn" : "ok";
+
             return (
-              <div
+              <Card
                 key={d.id}
-                className="card"
-                style={{
-                  borderColor: isDanger ? "rgba(239,68,68,0.6)" : isWarn ? "rgba(245,158,11,0.5)" : "var(--border)",
-                }}
+                compact
+                variant="tinted"
+                tone={tone}
+                eyebrow={d.code}
+                title={d.name}
+                description={d.model_type}
+                actions={
+                  <StatusBadge status={d.security_status} kind="security" />
+                }
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <div>
-                    <small>{d.code}</small>
-                    <h3 style={{ margin: 0 }}>{d.name}</h3>
-                    <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>{d.model_type}</span>
-                  </div>
-                  <span className={`pill ${isDanger ? "danger" : isWarn ? "warn" : ""}`}>
-                    {d.security_status}
-                  </span>
-                </div>
-
-                <dl style={{ margin: "0.85rem 0" }}>
-                  <div>
-                    <dt>Battery</dt>
-                    <dd style={{ color: d.battery < 25 ? "#f87171" : undefined }}>{d.battery}%</dd>
-                  </div>
-                  <div>
-                    <dt>Altitude</dt>
-                    <dd>{d.altitude} m</dd>
-                  </div>
-                  <div>
-                    <dt>Speed</dt>
-                    <dd>{d.speed} km/h</dd>
-                  </div>
-                  <div>
-                    <dt>GPS Signal</dt>
-                    <dd>{d.signal}%</dd>
-                  </div>
-                  <div>
-                    <dt>GPS Status</dt>
-                    <dd>{d.gps_status}</dd>
-                  </div>
-                  <div>
-                    <dt>Network / Comm</dt>
-                    <dd>{d.comm_status}</dd>
-                  </div>
-                  <div>
-                    <dt>Sensor Status</dt>
-                    <dd>{d.sensor_status}</dd>
-                  </div>
-                  <div>
-                    <dt>Flight Status</dt>
-                    <dd>{d.flight_status}</dd>
-                  </div>
-                </dl>
-
-                {d.warnings.length > 0 && (
-                  <div className="error" style={{ marginBottom: "0.75rem", padding: "0.55rem 0.75rem" }}>
-                    {d.warnings.map((w, idx) => (
-                      <div key={idx} style={{ fontSize: "0.82rem" }}>
-                        ⚠ {w}
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-                  <button
-                    className="primary"
-                    disabled={loadingId === d.id}
-                    onClick={() => void openReport(d)}
+                <div className="ss-stack-sm">
+                  <div
+                    className="ss-row-wrap"
+                    style={{ justifyContent: "space-around", padding: "6px 0" }}
                   >
-                    {loadingId === d.id ? "Loading…" : "Security Report & Activity"}
-                  </button>
-                  <button onClick={() => onSelectDrone(d.id)}>Focus on Map</button>
+                    <div style={{ textAlign: "center" }}>
+                      <RingGauge
+                        value={d.battery}
+                        dangerBelow={25}
+                        label={`${d.name} Battery`}
+                      />
+                      <div className="ss-kv-label" style={{ marginTop: 4 }}>
+                        Battery
+                      </div>
+                    </div>
+                    <div style={{ textAlign: "center" }}>
+                      <RingGauge
+                        value={d.signal}
+                        dangerBelow={45}
+                        label={`${d.name} GPS Signal`}
+                      />
+                      <div className="ss-kv-label" style={{ marginTop: 4 }}>
+                        GPS Signal
+                      </div>
+                    </div>
+                  </div>
+
+                  <dl className="ss-kv-grid">
+                    <div className="ss-kv-tile">
+                      <dt className="ss-kv-label">Altitude</dt>
+                      <dd className="ss-kv-val">{d.altitude} m</dd>
+                    </div>
+                    <div className="ss-kv-tile">
+                      <dt className="ss-kv-label">Speed</dt>
+                      <dd className="ss-kv-val">{d.speed} km/h</dd>
+                    </div>
+                    <div className="ss-kv-tile">
+                      <dt className="ss-kv-label">GPS Status</dt>
+                      <dd className="ss-kv-val">{d.gps_status}</dd>
+                    </div>
+                    <div className="ss-kv-tile">
+                      <dt className="ss-kv-label">Network / Comm</dt>
+                      <dd className="ss-kv-val">{d.comm_status}</dd>
+                    </div>
+                    <div className="ss-kv-tile">
+                      <dt className="ss-kv-label">Sensor Status</dt>
+                      <dd className="ss-kv-val">{d.sensor_status}</dd>
+                    </div>
+                    <div className="ss-kv-tile">
+                      <dt className="ss-kv-label">Flight Status</dt>
+                      <dd className="ss-kv-val">{d.flight_status}</dd>
+                    </div>
+                  </dl>
+
+                  {d.warnings.length > 0 && (
+                    <div
+                      className="ss-error-banner"
+                      style={{ flexDirection: "column", alignItems: "flex-start", gap: 4 }}
+                    >
+                      {d.warnings.map((w, idx) => (
+                        <div
+                          key={idx}
+                          className="ss-row-wrap"
+                          style={{ gap: 6, fontSize: 12.5 }}
+                        >
+                          <AlertTriangle size={14} aria-hidden="true" />
+                          <span>{w}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="ss-row-wrap">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      loading={loadingId === d.id}
+                      icon={<FileText size={14} />}
+                      onClick={() => void openReport(d)}
+                    >
+                      {loadingId === d.id
+                        ? "Loading…"
+                        : "Security Report & Activity"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={<MapPin size={14} />}
+                      onClick={() => onSelectDrone(d.id)}
+                    >
+                      Focus on Map
+                    </Button>
+                  </div>
                 </div>
-              </div>
+              </Card>
             );
           })}
         </div>
-      </div>
+      </Card>
 
       {selectedReport && (
-        <div className="card">
-          <div className="sectionHead" style={{ padding: 0, marginBottom: "0.75rem" }}>
-            <div>
-              <small>INDIVIDUAL DRONE REPORT · {selectedReport.drone.code}</small>
-              <h2>{selectedReport.drone.name} Activity &amp; Security Report</h2>
-            </div>
-            <div style={{ display: "flex", gap: "0.5rem" }}>
-              <button className="primary" onClick={downloadDroneReport}>
+        <Card
+          eyebrow={`INDIVIDUAL DRONE REPORT · ${selectedReport.drone.code}`}
+          title={`${selectedReport.drone.name} Activity & Security Report`}
+          actions={
+            <div className="ss-row-wrap">
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<Download size={14} />}
+                onClick={downloadDroneReport}
+              >
                 Export JSON Report
-              </button>
-              <button onClick={() => setSelectedReport(null)}>Close</button>
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setSelectedReport(null)}
+              >
+                Close
+              </Button>
+            </div>
+          }
+        >
+          <div className="ss-grid-2">
+            <div className="ss-stack-sm">
+              <h3 style={{ fontSize: 15, fontWeight: 700 }}>
+                Recent Alerts ({selectedReport.alerts.length})
+              </h3>
+              <DataTable
+                rows={selectedReport.alerts.slice(0, 8)}
+                rowKey={(a) => a.id}
+                columns={[
+                  {
+                    key: "code",
+                    header: "Code",
+                    render: (a) => <code className="ss-mono">{a.alert_code}</code>,
+                  },
+                  {
+                    key: "attack",
+                    header: "Attack",
+                    render: (a) => a.attack_type,
+                  },
+                  {
+                    key: "sev",
+                    header: "Severity",
+                    render: (a) => <SeverityBadge severity={a.severity} />,
+                  },
+                  {
+                    key: "status",
+                    header: "Status",
+                    render: (a) => <StatusBadge status={a.status} kind="alert" />,
+                  },
+                ]}
+              />
+            </div>
+
+            <div className="ss-stack-sm">
+              <h3 style={{ fontSize: 15, fontWeight: 700 }}>
+                Activity History ({selectedReport.events.length})
+              </h3>
+              <DataTable
+                rows={selectedReport.events.slice(0, 8)}
+                rowKey={(e) => e.id}
+                columns={[
+                  {
+                    key: "time",
+                    header: "Time",
+                    render: (e) => (
+                      <span className="ss-mono" style={{ fontSize: 12 }}>
+                        {utcTime(e.time)}
+                      </span>
+                    ),
+                  },
+                  { key: "kind", header: "Kind", render: (e) => e.kind },
+                  { key: "detail", header: "Detail", render: (e) => e.detail },
+                ]}
+              />
             </div>
           </div>
-
-          <div className="grid-2">
-            <div>
-              <h3>Recent Alerts ({selectedReport.alerts.length})</h3>
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Code</th>
-                      <th>Attack</th>
-                      <th>Severity</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {selectedReport.alerts.slice(0, 8).map((a: any) => (
-                      <tr key={a.id}>
-                        <td>{a.alert_code}</td>
-                        <td>{a.attack_type}</td>
-                        <td className={"severity " + a.severity}>{a.severity}</td>
-                        <td>{a.status}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <div>
-              <h3>Activity History ({selectedReport.events.length})</h3>
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Time</th>
-                      <th>Kind</th>
-                      <th>Detail</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {selectedReport.events.slice(0, 8).map((e: any) => (
-                      <tr key={e.id}>
-                        <td>{new Date(e.time).toLocaleTimeString("en-GB", { timeZone: "UTC" })}</td>
-                        <td>{e.kind}</td>
-                        <td>{e.detail}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        </div>
+        </Card>
       )}
     </div>
   );

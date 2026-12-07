@@ -1,5 +1,19 @@
+import { CheckCircle2, Cpu, Eye, ShieldAlert } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { Drone } from "../types";
+import { BarList } from "../components/charts/BarList";
+import { ConfusionMatrix } from "../components/charts/ConfusionMatrix";
+import { SeverityBadge, StatusBadge } from "../components/ui/Badge";
+import { Button } from "../components/ui/Button";
+import { Card } from "../components/ui/Card";
+import { DataTable } from "../components/ui/DataTable";
+import { Drawer } from "../components/ui/Drawer";
+import { EmptyState } from "../components/ui/EmptyState";
+import { Select } from "../components/ui/Field";
+import { RingGauge } from "../components/ui/Meter";
+import { SkeletonPage } from "../components/ui/Skeleton";
+import { StatCard } from "../components/ui/StatCard";
+import { utcTime } from "../lib/format";
+import type { Drone, MlAnalysisResponse, MlPrediction } from "../types";
 
 export function MlAnalysisPage({
   fleet,
@@ -8,10 +22,10 @@ export function MlAnalysisPage({
   fleet: Drone[];
   requestApi: (path: string) => Promise<any>;
 }) {
-  const [data, setData] = useState<any | null>(null);
+  const [data, setData] = useState<MlAnalysisResponse | null>(null);
   const [droneFilter, setDroneFilter] = useState("");
   const [clsFilter, setClsFilter] = useState("");
-  const [selectedPred, setSelectedPred] = useState<any | null>(null);
+  const [selectedPred, setSelectedPred] = useState<MlPrediction | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -23,190 +37,290 @@ export function MlAnalysisPage({
         setData(res);
         setError("");
       })
-      .catch((e) => setError(e.message));
+      .catch((e) => setError((e as Error).message));
   }, [droneFilter, clsFilter, fleet]);
 
-  if (error) return <p className="error" role="alert">{error}</p>;
-  if (!data) return <p role="status">Loading Random Forest evaluation and telemetry classifications…</p>;
+  if (error) {
+    return (
+      <div className="ss-error-banner error" role="alert">
+        {error}
+      </div>
+    );
+  }
+  if (!data) {
+    return (
+      <SkeletonPage
+        kpis={6}
+        srText="Loading Random Forest evaluation and telemetry classifications…"
+      />
+    );
+  }
 
   const ev = data.evaluation;
-  const cm: number[][] = ev.confusion_matrix;
   const spoofMetrics = ev.metrics["1"];
-  const importanceEntries = Object.entries(ev.importance as Record<string, number>).sort(
+  const importanceEntries = Object.entries(ev.importance).sort(
     (a, b) => b[1] - a[1],
   );
-  const maxImp = Math.max(...importanceEntries.map(([, v]) => v), 0.01);
 
   return (
-    <div style={{ display: "grid", gap: "1rem" }}>
-      <div className="kpi-grid">
-        <div className="kpi-card ok">
-          <small>MODEL ACCURACY</small>
-          <strong>{(ev.accuracy * 100).toFixed(2)}%</strong>
-          <span>{ev.train} train / {ev.test} held-out</span>
-        </div>
-        <div className="kpi-card ok">
-          <small>PRECISION (SPOOFED)</small>
-          <strong>{(spoofMetrics.precision * 100).toFixed(2)}%</strong>
-          <span>Random Forest (100 trees)</span>
-        </div>
-        <div className="kpi-card ok">
-          <small>RECALL (SPOOFED)</small>
-          <strong>{(spoofMetrics.recall * 100).toFixed(2)}%</strong>
-          <span>Flight-level holdout</span>
-        </div>
-        <div className="kpi-card ok">
-          <small>F1-SCORE</small>
-          <strong>{spoofMetrics["f1-score"].toFixed(4)}</strong>
-          <span>Seed {ev.seed}</span>
-        </div>
-        <div className="kpi-card">
-          <small>LIVE NORMAL PREDICTIONS</small>
-          <strong>{data.live_counts.normal}</strong>
-          <span>Of {data.live_counts.total} telemetry fixes</span>
-        </div>
-        <div className={`kpi-card ${data.live_counts.spoofed > 0 ? "danger" : "ok"}`}>
-          <small>LIVE SPOOFED PREDICTIONS</small>
-          <strong>{data.live_counts.spoofed}</strong>
-          <span>GPS Spoofing detections</span>
-        </div>
+    <div className="ss-stack">
+      <div className="ss-kpi-grid">
+        <StatCard
+          label="MODEL ACCURACY"
+          value={ev.accuracy * 100}
+          digits={2}
+          suffix="%"
+          sub={`${ev.train} train / ${ev.test} held-out`}
+          tone="ok"
+          icon={<RingGauge value={ev.accuracy * 100} size={32} stroke={3.5} />}
+        />
+        <StatCard
+          label="PRECISION (SPOOFED)"
+          value={spoofMetrics.precision * 100}
+          digits={2}
+          suffix="%"
+          sub="Random Forest (100 trees)"
+          tone="ok"
+          icon={<RingGauge value={spoofMetrics.precision * 100} size={32} stroke={3.5} />}
+        />
+        <StatCard
+          label="RECALL (SPOOFED)"
+          value={spoofMetrics.recall * 100}
+          digits={2}
+          suffix="%"
+          sub="Flight-level holdout"
+          tone="ok"
+          icon={<RingGauge value={spoofMetrics.recall * 100} size={32} stroke={3.5} />}
+        />
+        <StatCard
+          label="F1-SCORE"
+          value={spoofMetrics["f1-score"]}
+          digits={4}
+          sub={`Seed ${ev.seed}`}
+          tone="ok"
+          icon={<Cpu size={16} />}
+        />
+        <StatCard
+          label="LIVE NORMAL PREDICTIONS"
+          value={data.live_counts.normal}
+          sub={`Of ${data.live_counts.total} telemetry fixes`}
+          tone="neutral"
+          icon={<CheckCircle2 size={16} />}
+        />
+        <StatCard
+          label="LIVE SPOOFED PREDICTIONS"
+          value={data.live_counts.spoofed}
+          sub="GPS Spoofing detections"
+          tone={data.live_counts.spoofed > 0 ? "danger" : "ok"}
+          icon={<ShieldAlert size={16} />}
+        />
       </div>
 
-      <div className="grid-2">
-        <div className="card">
-          <small>HELD-OUT EVALUATION (N={ev.test})</small>
-          <h2>Confusion Matrix</h2>
-          <div className="table-wrap" style={{ marginTop: "0.75rem" }}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Actual \ Predicted</th>
-                  <th>Predicted Normal (0)</th>
-                  <th>Predicted Spoofed (1)</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <th>Actual Normal (0)</th>
-                  <td style={{ background: "rgba(20,184,166,0.16)", fontWeight: 700 }}>{cm[0][0]} (TN)</td>
-                  <td style={{ background: "rgba(245,158,11,0.14)" }}>{cm[0][1]} (FP)</td>
-                </tr>
-                <tr>
-                  <th>Actual Spoofed (1)</th>
-                  <td style={{ background: "rgba(245,158,11,0.14)" }}>{cm[1][0]} (FN)</td>
-                  <td style={{ background: "rgba(20,184,166,0.16)", fontWeight: 700 }}>{cm[1][1]} (TP)</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+      <div className="ss-grid-2">
+        <Card
+          eyebrow={`HELD-OUT EVALUATION (N=${ev.test})`}
+          title="Confusion Matrix"
+        >
+          <ConfusionMatrix matrix={ev.confusion_matrix} />
+        </Card>
 
-        <div className="card">
-          <small>SENSOR ATTRIBUTE WEIGHTS</small>
-          <h2>Feature Importance</h2>
-          <div style={{ display: "grid", gap: "0.55rem", marginTop: "0.75rem" }}>
-            {importanceEntries.map(([feat, val]) => (
-              <div key={feat}>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem" }}>
-                  <span style={{ textTransform: "capitalize" }}>{feat}</span>
-                  <code>{(val * 100).toFixed(1)}%</code>
-                </div>
-                <div style={{ height: "8px", background: "var(--bg)", borderRadius: "999px", overflow: "hidden", marginTop: "0.2rem" }}>
-                  <div
-                    style={{
-                      width: `${(val / maxImp) * 100}%`,
-                      height: "100%",
-                      background: "linear-gradient(90deg, #14b8a6, #38bdf8)",
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <Card eyebrow="SENSOR ATTRIBUTE WEIGHTS" title="Feature Importance">
+          <BarList
+            items={importanceEntries.map(([feat, val]) => ({
+              label: feat.charAt(0).toUpperCase() + feat.slice(1),
+              count: val,
+              displayValue: `${(val * 100).toFixed(1)}%`,
+              color: "var(--brand-600)",
+            }))}
+          />
+        </Card>
       </div>
 
-      {selectedPred && (
-        <div className="card">
-          <div className="sectionHead" style={{ padding: 0, marginBottom: "0.65rem" }}>
-            <div>
-              <small>INDIVIDUAL PREDICTION INSPECTOR · SEQ #{selectedPred.seq}</small>
-              <h2>{selectedPred.drone_name} · {selectedPred.classification}</h2>
+      <Card
+        eyebrow="GPS SPOOFING DETECTION HISTORY"
+        title={`Prediction History & Sensor Comparison (${data.predictions.length})`}
+        actions={
+          <div className="ss-row-wrap">
+            <div style={{ minWidth: 160 }}>
+              <Select
+                value={droneFilter}
+                onChange={(e) => setDroneFilter(e.target.value)}
+                aria-label="Filter predictions by drone"
+              >
+                <option value="">All drones</option>
+                {fleet.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </Select>
             </div>
-            <button onClick={() => setSelectedPred(null)}>Close</button>
+            <div style={{ minWidth: 180 }}>
+              <Select
+                value={clsFilter}
+                onChange={(e) => setClsFilter(e.target.value)}
+                aria-label="Filter predictions by classification"
+              >
+                <option value="">All classifications</option>
+                <option value="Normal">Normal</option>
+                <option value="GPS Spoofed">GPS Spoofed</option>
+              </Select>
+            </div>
           </div>
-          <p style={{ margin: "0 0 0.75rem", color: selectedPred.classification === "GPS Spoofed" ? "#fca5a5" : "#5eead4" }}>
-            <strong>Reason:</strong> {selectedPred.reason}
-          </p>
-          <dl>
-            <div><dt>ML Spoof Probability</dt><dd>{(selectedPred.score * 100).toFixed(1)}%</dd></div>
-            <div><dt>Prediction Confidence</dt><dd>{Number(selectedPred.confidence).toFixed(1)}%</dd></div>
-            <div><dt>Threat Severity</dt><dd>{selectedPred.severity}</dd></div>
-            <div><dt>Corridor Deviation</dt><dd>{Number(selectedPred.deviation_m).toFixed(1)} m</dd></div>
-            <div><dt>Speed / Accel / Gyro</dt><dd>{selectedPred.reading.speed.toFixed(1)} km/h · {selectedPred.reading.acceleration.toFixed(2)} m/s² · {selectedPred.reading.gyroscope.toFixed(2)} rad/s</dd></div>
-            <div><dt>GPS Signal Strength</dt><dd>{selectedPred.reading.signal.toFixed(1)}%</dd></div>
-          </dl>
-        </div>
-      )}
+        }
+      >
+        <DataTable
+          rows={data.predictions}
+          rowKey={(p) => p.id}
+          empty={
+            <EmptyState
+              variant="radar"
+              description="No predictions match the active filters."
+            />
+          }
+          columns={[
+            {
+              key: "time",
+              header: "Time (UTC)",
+              render: (p) => (
+                <span className="ss-mono" style={{ fontSize: 12.5 }}>
+                  {utcTime(p.time)}
+                </span>
+              ),
+            },
+            { key: "drone", header: "Drone", render: (p) => p.drone_name },
+            {
+              key: "cls",
+              header: "Classification",
+              render: (p) => (
+                <StatusBadge
+                  status={
+                    p.classification === "GPS Spoofed"
+                      ? "GPS Spoofed"
+                      : "Normal"
+                  }
+                  kind="security"
+                />
+              ),
+            },
+            {
+              key: "conf",
+              header: "Confidence",
+              render: (p) => (
+                <span className="ss-mono" style={{ fontSize: 12.5 }}>
+                  {Number(p.confidence).toFixed(1)}% (ML{" "}
+                  {(p.score * 100).toFixed(0)}%)
+                </span>
+              ),
+            },
+            {
+              key: "sev",
+              header: "Severity",
+              render: (p) => <SeverityBadge severity={p.severity} />,
+            },
+            {
+              key: "offset",
+              header: "Offset",
+              render: (p) => (
+                <span className="ss-mono">
+                  {Number(p.deviation_m).toFixed(1)} m
+                </span>
+              ),
+            },
+            {
+              key: "reason",
+              header: "Reason",
+              render: (p) => (
+                <span style={{ display: "block", maxWidth: 300 }}>
+                  {p.reason}
+                </span>
+              ),
+            },
+            {
+              key: "inspect",
+              header: "Inspect",
+              render: (p) => (
+                <Button
+                  size="sm"
+                  icon={<Eye size={13} />}
+                  onClick={() => setSelectedPred(p)}
+                >
+                  Details
+                </Button>
+              ),
+            },
+          ]}
+        />
+      </Card>
 
-      <div className="card">
-        <div className="sectionHead" style={{ padding: 0, marginBottom: "0.85rem", flexWrap: "wrap" }}>
-          <div>
-            <small>GPS SPOOFING DETECTION HISTORY</small>
-            <h2>Prediction History &amp; Sensor Comparison ({data.predictions.length})</h2>
+      <Drawer
+        open={Boolean(selectedPred)}
+        onClose={() => setSelectedPred(null)}
+        eyebrow={
+          selectedPred
+            ? `INDIVIDUAL PREDICTION INSPECTOR · SEQ #${selectedPred.seq}`
+            : undefined
+        }
+        title={
+          selectedPred
+            ? `${selectedPred.drone_name} · ${selectedPred.classification}`
+            : ""
+        }
+      >
+        {selectedPred && (
+          <div className="ss-stack-sm">
+            <p
+              style={{
+                fontWeight: 600,
+                color:
+                  selectedPred.classification === "GPS Spoofed"
+                    ? "var(--danger-ink)"
+                    : "var(--ok-ink)",
+              }}
+            >
+              <strong>Reason:</strong> {selectedPred.reason}
+            </p>
+            <dl className="ss-kv-grid">
+              <div className="ss-kv-tile">
+                <dt className="ss-kv-label">ML Spoof Probability</dt>
+                <dd className="ss-kv-val">
+                  {(selectedPred.score * 100).toFixed(1)}%
+                </dd>
+              </div>
+              <div className="ss-kv-tile">
+                <dt className="ss-kv-label">Prediction Confidence</dt>
+                <dd className="ss-kv-val">
+                  {Number(selectedPred.confidence).toFixed(1)}%
+                </dd>
+              </div>
+              <div className="ss-kv-tile">
+                <dt className="ss-kv-label">Threat Severity</dt>
+                <dd className="ss-kv-val">{selectedPred.severity}</dd>
+              </div>
+              <div className="ss-kv-tile">
+                <dt className="ss-kv-label">Corridor Deviation</dt>
+                <dd className="ss-kv-val">
+                  {Number(selectedPred.deviation_m).toFixed(1)} m
+                </dd>
+              </div>
+              <div className="ss-kv-tile">
+                <dt className="ss-kv-label">Speed / Accel / Gyro</dt>
+                <dd className="ss-kv-val">
+                  {selectedPred.reading.speed.toFixed(1)} km/h ·{" "}
+                  {selectedPred.reading.acceleration.toFixed(2)} m/s² ·{" "}
+                  {selectedPred.reading.gyroscope.toFixed(2)} rad/s
+                </dd>
+              </div>
+              <div className="ss-kv-tile">
+                <dt className="ss-kv-label">GPS Signal Strength</dt>
+                <dd className="ss-kv-val">
+                  {selectedPred.reading.signal.toFixed(1)}%
+                </dd>
+              </div>
+            </dl>
           </div>
-          <div style={{ display: "flex", gap: "0.6rem" }}>
-            <select value={droneFilter} onChange={(e) => setDroneFilter(e.target.value)} aria-label="Filter predictions by drone">
-              <option value="">All drones</option>
-              {fleet.map((d) => (
-                <option key={d.id} value={d.id}>{d.name}</option>
-              ))}
-            </select>
-            <select value={clsFilter} onChange={(e) => setClsFilter(e.target.value)} aria-label="Filter predictions by classification">
-              <option value="">All classifications</option>
-              <option value="Normal">Normal</option>
-              <option value="GPS Spoofed">GPS Spoofed</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Time (UTC)</th>
-                <th>Drone</th>
-                <th>Classification</th>
-                <th>Confidence</th>
-                <th>Severity</th>
-                <th>Offset</th>
-                <th>Reason</th>
-                <th>Inspect</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.predictions.map((p: any) => (
-                <tr key={p.id}>
-                  <td>{new Date(p.time).toLocaleTimeString("en-GB", { timeZone: "UTC" })}</td>
-                  <td>{p.drone_name}</td>
-                  <td>
-                    <span className={`pill ${p.classification === "GPS Spoofed" ? "danger" : ""}`}>
-                      {p.classification}
-                    </span>
-                  </td>
-                  <td>{Number(p.confidence).toFixed(1)}% (ML {(p.score * 100).toFixed(0)}%)</td>
-                  <td className={"severity " + p.severity}>{p.severity}</td>
-                  <td>{Number(p.deviation_m).toFixed(1)} m</td>
-                  <td style={{ maxWidth: "320px" }}>{p.reason}</td>
-                  <td>
-                    <button onClick={() => setSelectedPred(p)}>Details</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+        )}
+      </Drawer>
     </div>
   );
 }

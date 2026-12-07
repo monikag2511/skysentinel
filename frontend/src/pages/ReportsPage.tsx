@@ -1,20 +1,44 @@
+import { CheckCircle2, Cpu, Download, FileSpreadsheet, FileText, Network, Plane, Radar } from "lucide-react";
 import { useEffect, useState } from "react";
+import { BarList } from "../components/charts/BarList";
+import { Button } from "../components/ui/Button";
+import { Card } from "../components/ui/Card";
+import { EmptyState } from "../components/ui/EmptyState";
+import { SkeletonPage } from "../components/ui/Skeleton";
+import { StatCard } from "../components/ui/StatCard";
+import { useToast } from "../context/ToastContext";
+import type { ReportsSummaryResponse } from "../types";
+
+const INCLUDED_SECTIONS = [
+  "1. Drone Activity Summary",
+  "2. GPS Spoofing Detection Results",
+  "3. Network Security Incidents",
+  "4. Attack Statistics Breakdown",
+  "5. Security Alert History",
+  "6. Autonomous Recovery History",
+  "7. Random Forest Evaluation Metrics",
+];
 
 export function ReportsPage({
   requestApi,
 }: {
   requestApi: (path: string) => Promise<any>;
 }) {
-  const [summary, setSummary] = useState<any | null>(null);
+  const { pushToast } = useToast();
+  const [summary, setSummary] = useState<ReportsSummaryResponse | null>(null);
   const [error, setError] = useState("");
+  const [downloading, setDownloading] = useState<"pdf" | "csv" | null>(null);
+  const [downloaded, setDownloaded] = useState<"pdf" | "csv" | null>(null);
 
   useEffect(() => {
     requestApi("reports/summary")
       .then(setSummary)
-      .catch((e) => setError(e.message));
+      .catch((e) => setError((e as Error).message));
   }, []);
 
   async function downloadFile(format: "pdf" | "csv") {
+    setDownloading(format);
+    setError("");
     try {
       const response = await fetch(`/api/reports/export?format=${format}`);
       if (!response.ok) throw Error("Failed to generate report");
@@ -25,83 +49,162 @@ export function ReportsPage({
       link.download = `skysentinel-security-report.${format}`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setDownloaded(format);
+      pushToast(`Downloaded skysentinel-security-report.${format}`, "success");
+      setTimeout(() => setDownloaded(null), 1500);
     } catch (e) {
-      setError((e as Error).message);
+      const msg = (e as Error).message;
+      setError(msg);
+      pushToast(msg, "error");
+    } finally {
+      setDownloading(null);
     }
   }
 
-  if (error) return <p className="error" role="alert">{error}</p>;
-  if (!summary) return <p role="status">Compiling security report preview…</p>;
+  if (error && !summary) {
+    return (
+      <div className="ss-error-banner error" role="alert">
+        {error}
+      </div>
+    );
+  }
+  if (!summary) {
+    return (
+      <SkeletonPage
+        kpis={4}
+        srText="Compiling security report preview…"
+      />
+    );
+  }
+
+  const attackEntries = Object.entries(summary.attack_stats).map(
+    ([label, count]) => ({ label, count }),
+  );
 
   return (
-    <div style={{ display: "grid", gap: "1rem" }}>
-      <div className="card">
-        <div className="sectionHead" style={{ padding: 0, flexWrap: "wrap" }}>
-          <div>
-            <small>REPORT GENERATION ENGINE</small>
-            <h2>Executive Security &amp; Compliance Reports</h2>
-          </div>
-          <div style={{ display: "flex", gap: "0.6rem" }}>
-            <button className="primary" onClick={() => void downloadFile("pdf")}>
+    <div className="ss-stack">
+      <Card
+        eyebrow="REPORT GENERATION ENGINE"
+        title="Executive Security & Compliance Reports"
+        description="Exports include drone activity summary, GPS spoofing detection results, network security incidents, attack statistics, alert history, recovery history, and Random Forest evaluation metrics."
+        actions={
+          <div className="ss-row-wrap">
+            <Button
+              variant="primary"
+              loading={downloading === "pdf"}
+              success={downloaded === "pdf"}
+              icon={<Download size={15} />}
+              onClick={() => void downloadFile("pdf")}
+            >
               Download PDF Report
-            </button>
-            <button onClick={() => void downloadFile("csv")}>
+            </Button>
+            <Button
+              variant="secondary"
+              loading={downloading === "csv"}
+              success={downloaded === "csv"}
+              icon={<FileSpreadsheet size={15} />}
+              onClick={() => void downloadFile("csv")}
+            >
               Download CSV Report
-            </button>
+            </Button>
+          </div>
+        }
+      >
+        <div
+          style={{
+            padding: 16,
+            borderRadius: "var(--r-md)",
+            background: "var(--surface-2)",
+            border: "1px solid var(--border)",
+          }}
+        >
+          <div className="ss-row-between" style={{ marginBottom: 10 }}>
+            <span className="ss-eyebrow">
+              <FileText size={13} aria-hidden="true" />
+              DOCUMENT BLUEPRINT (7 SECTIONS)
+            </span>
+            <span className="ss-mono" style={{ fontSize: 11.5, color: "var(--muted)" }}>
+              PDF 1.4 / RFC-4180 CSV
+            </span>
+          </div>
+          <div className="ss-grid-3">
+            {INCLUDED_SECTIONS.map((sec) => (
+              <div
+                key={sec}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  padding: "7px 10px",
+                  borderRadius: "var(--r-sm)",
+                  background: "var(--surface)",
+                  border: "1px solid var(--border)",
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                }}
+              >
+                <CheckCircle2 size={14} style={{ color: "var(--ok)", flexShrink: 0 }} aria-hidden="true" />
+                <span>{sec}</span>
+              </div>
+            ))}
           </div>
         </div>
-        <p style={{ color: "var(--muted)", margin: "0.5rem 0 0" }}>
-          Exports include drone activity summary, GPS spoofing detection results, network security incidents, attack statistics, alert history, recovery history, and Random Forest evaluation metrics.
-        </p>
+      </Card>
+
+      <div className="ss-kpi-grid">
+        <StatCard
+          label="DRONE ACTIVITY"
+          value={`${summary.overview.total_drones} Drones`}
+          sub={`${summary.overview.active_drones} active · ${summary.overview.spoofed_drones} spoofed`}
+          tone="neutral"
+          icon={<Plane size={16} />}
+        />
+        <StatCard
+          label="GPS DETECTION RESULTS"
+          value={`${summary.gps_detection.normal_count} / ${summary.gps_detection.spoofed_count}`}
+          sub={`Normal / Spoofed (${summary.gps_detection.deviation_count} deviations)`}
+          tone="info"
+          icon={<Radar size={16} />}
+        />
+        <StatCard
+          label="NETWORK INCIDENTS"
+          value={`${summary.network.threat_packets} Threats`}
+          sub={`Of ${summary.network.total_packets} packets · ${summary.network.blocked_devices} blocked`}
+          tone={summary.network.threat_packets > 0 ? "warn" : "ok"}
+          icon={<Network size={16} />}
+        />
+        <StatCard
+          label="ML PERFORMANCE"
+          value={summary.ml_performance.accuracy * 100}
+          digits={2}
+          suffix="%"
+          sub={`F1 ${summary.ml_performance.f1.toFixed(4)}`}
+          tone="ok"
+          icon={<Cpu size={16} />}
+        />
       </div>
 
-      <div className="kpi-grid">
-        <div className="kpi-card">
-          <small>DRONE ACTIVITY</small>
-          <strong>{summary.overview.total_drones} Drones</strong>
-          <span>{summary.overview.active_drones} active · {summary.overview.spoofed_drones} spoofed</span>
-        </div>
-        <div className="kpi-card">
-          <small>GPS DETECTION RESULTS</small>
-          <strong>{summary.gps_detection.normal_count} / {summary.gps_detection.spoofed_count}</strong>
-          <span>Normal / Spoofed ({summary.gps_detection.deviation_count} deviations)</span>
-        </div>
-        <div className="kpi-card">
-          <small>NETWORK INCIDENTS</small>
-          <strong>{summary.network.threat_packets} Threats</strong>
-          <span>Of {summary.network.total_packets} packets · {summary.network.blocked_devices} blocked</span>
-        </div>
-        <div className="kpi-card ok">
-          <small>ML PERFORMANCE</small>
-          <strong>{(summary.ml_performance.accuracy * 100).toFixed(2)}%</strong>
-          <span>F1 {summary.ml_performance.f1.toFixed(4)}</span>
-        </div>
-      </div>
-
-      <div className="grid-2">
-        <div className="card">
-          <small>ATTACK BREAKDOWN</small>
-          <h2>Attack Statistics</h2>
-          {Object.keys(summary.attack_stats).length === 0 ? (
-            <p style={{ color: "var(--muted)" }}>No attacks recorded yet.</p>
+      <div className="ss-grid-2">
+        <Card eyebrow="ATTACK BREAKDOWN" title="Attack Statistics">
+          {attackEntries.length === 0 ? (
+            <EmptyState
+              variant="shield"
+              description="No attacks recorded yet."
+            />
           ) : (
-            <ul style={{ paddingLeft: "1.1rem" }}>
-              {Object.entries(summary.attack_stats).map(([k, v]) => (
-                <li key={k} style={{ display: "list-item", border: 0, padding: "0.2rem 0" }}>
-                  <strong>{k}:</strong> {String(v)}
-                </li>
-              ))}
-            </ul>
+            <BarList items={attackEntries} defaultColor="var(--chart-3)" />
           )}
-        </div>
+        </Card>
 
-        <div className="card">
-          <small>RECENT RECOVERIES &amp; ALERTS</small>
-          <h2>Latest Records Included</h2>
-          <p style={{ color: "var(--muted)" }}>
-            {summary.alerts.length} alerts and {summary.recoveries.length} recovery actions staged for export.
+        <Card
+          eyebrow="RECENT RECOVERIES & ALERTS"
+          title="Latest Records Included"
+        >
+          <p style={{ color: "var(--ink-2)" }}>
+            {summary.alerts.length} alerts and {summary.recoveries.length}{" "}
+            recovery actions staged for export.
           </p>
-        </div>
+        </Card>
       </div>
     </div>
   );
