@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "https://skysentinel.onrender.com/api/$1"
+    }
+  ]
+}
