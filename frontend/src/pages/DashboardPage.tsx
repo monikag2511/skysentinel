@@ -12,11 +12,10 @@ import { ThreatBanner } from "../components/layout/ThreatBanner";
 import { SeverityBadge, SimBadge, StatusBadge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
+import { DataTable } from "../components/ui/DataTable";
 import { EmptyState } from "../components/ui/EmptyState";
 import { StatCard } from "../components/ui/StatCard";
-import { Timeline } from "../components/ui/Timeline";
 import { utcTime } from "../lib/format";
-import { severityMeta } from "../lib/semantics";
 import type { DashboardData, NavSection } from "../types";
 
 export function DashboardOverview({
@@ -120,38 +119,40 @@ export function DashboardOverview({
             </Button>
           }
         >
-          {dashboard.recent_attacks.length === 0 ? (
-            <EmptyState
-              variant="shield"
-              description="No cyberattacks detected yet. Use Attack Simulation or Flight Watch scenarios to test defenses."
-            />
-          ) : (
-            <Timeline
-              items={dashboard.recent_attacks.slice(0, 6).map((a) => {
-                const sev = severityMeta(a.severity);
-                return {
-                  key: a.id,
-                  tone: sev.tone === "info" ? "neutral" : sev.tone,
-                  title: (
-                    <span className="ss-row-wrap" style={{ gap: 6 }}>
-                      <code className="ss-mono" style={{ fontSize: 12 }}>
-                        {a.alert_code}
-                      </code>
-                      <span>{a.attack_type}</span>
-                    </span>
-                  ),
-                  meta: (
-                    <>
-                      {a.simulated && <SimBadge label="SIM" />}
-                      <SeverityBadge severity={a.severity} />
-                    </>
-                  ),
-                  subtitle: `${a.drone_name ?? "Fleet"} · ${a.description}`,
-                  action: <StatusBadge status={a.status} kind="alert" />,
-                };
-              })}
-            />
-          )}
+          <DataTable
+            rows={dashboard.recent_attacks.slice(0, 6)}
+            rowKey={(a) => a.id}
+            empty={
+              <EmptyState
+                variant="shield"
+                description="No cyberattacks detected yet. Use Attack Simulation or Flight Watch scenarios to test defenses."
+              />
+            }
+            columns={[
+              {
+                key: "alert",
+                header: "Alert",
+                render: (a) => (
+                  <span className="ss-row-wrap" style={{ gap: 6 }}>
+                    <code className="ss-mono">{a.alert_code}</code>
+                    {a.simulated && <SimBadge label="SIM" />}
+                  </span>
+                ),
+              },
+              { key: "drone", header: "Drone", render: (a) => a.drone_name },
+              { key: "type", header: "Attack Type", render: (a) => a.attack_type },
+              {
+                key: "sev",
+                header: "Severity",
+                render: (a) => <SeverityBadge severity={a.severity} />,
+              },
+              {
+                key: "status",
+                header: "Status",
+                render: (a) => <StatusBadge status={a.status} kind="alert" />,
+              },
+            ]}
+          />
         </Card>
 
         <Card
@@ -167,43 +168,40 @@ export function DashboardOverview({
             </Button>
           }
         >
-          {dashboard.latest_activity.length === 0 ? (
-            <EmptyState
-              variant="radar"
-              description="No activity recorded yet."
-              action={
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon={<AlertTriangle size={14} />}
-                  onClick={() => onNavigate("simulation")}
-                >
-                  Open Cyber Range
-                </Button>
-              }
-            />
-          ) : (
-            <Timeline
-              items={dashboard.latest_activity.slice(0, 6).map((e) => {
-                const sev = severityMeta(e.severity);
-                return {
-                  key: e.id,
-                  tone: sev.tone === "info" ? "neutral" : sev.tone,
-                  time: utcTime(e.time),
-                  title: e.kind,
-                  subtitle: `${e.drone_name ?? "Drone"} · ${e.detail}`,
-                  action: (
-                    <span
-                      className="ss-mono"
-                      style={{ fontSize: 12, color: "var(--muted)" }}
-                    >
-                      {e.status}
-                    </span>
-                  ),
-                };
-              })}
-            />
-          )}
+          <DataTable
+            rows={dashboard.latest_activity.slice(0, 6)}
+            rowKey={(e) => e.id}
+            empty={
+              <EmptyState
+                variant="radar"
+                description="No activity recorded yet."
+                action={
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={<AlertTriangle size={14} />}
+                    onClick={() => onNavigate("simulation")}
+                  >
+                    Open Cyber Range
+                  </Button>
+                }
+              />
+            }
+            columns={[
+              {
+                key: "time",
+                header: "Time (UTC)",
+                render: (e) => (
+                  <span className="ss-mono" style={{ fontSize: 12.5 }}>
+                    {utcTime(e.time)}
+                  </span>
+                ),
+              },
+              { key: "drone", header: "Drone", render: (e) => e.drone_name },
+              { key: "event", header: "Event", render: (e) => e.kind },
+              { key: "status", header: "Status", render: (e) => e.status },
+            ]}
+          />
         </Card>
       </div>
     </section>

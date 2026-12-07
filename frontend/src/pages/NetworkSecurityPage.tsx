@@ -195,15 +195,6 @@ export function NetworkSecurityPage({
           {error}
         </div>
       )}
-      {notice && (
-        <div
-          className="ss-card ss-card-compact ss-card-tinted ss-card-tone-ok"
-          role="status"
-          style={{ color: "var(--ok-ink)", fontWeight: 600 }}
-        >
-          {notice}
-        </div>
-      )}
 
       <div className="ss-kpi-grid">
         <StatCard

@@ -28,7 +28,7 @@ export function Meter({
     <div
       className="ss-meter-track"
       role="progressbar"
-      aria-label={label}
+      aria-label={label ?? "Level indicator"}
       aria-valuenow={Math.round(value)}
       aria-valuemin={0}
       aria-valuemax={max}

@@ -31,6 +31,9 @@ export function DataTable<T>({
   return (
     <div
       className="ss-table-wrap table-wrap"
+      tabIndex={maxHeight ? 0 : undefined}
+      role={maxHeight ? "region" : undefined}
+      aria-label={maxHeight ? "Scrollable data table" : undefined}
       style={maxHeight ? { maxHeight, overflowY: "auto" } : undefined}
     >
       <table className="ss-table">

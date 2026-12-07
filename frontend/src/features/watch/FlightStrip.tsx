@@ -52,16 +52,16 @@ export function FlightStrip({
               <dt>{label}</dt>
               <dd>
                 {raw} <em>{unit}</em>
+                {key === "signal" && (
+                  <div style={{ marginTop: 4 }}>
+                    <Meter
+                      value={latest ? latest.reading.signal : 0}
+                      tone="brand"
+                      label="GPS signal strength"
+                    />
+                  </div>
+                )}
               </dd>
-              {key === "signal" && (
-                <div style={{ marginTop: 4 }}>
-                  <Meter
-                    value={latest ? latest.reading.signal : 0}
-                    tone="brand"
-                    label="GPS signal strength"
-                  />
-                </div>
-              )}
             </div>
           );
         })}

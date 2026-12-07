@@ -151,15 +151,6 @@ export function DroneManagementPage({
           {error}
         </div>
       )}
-      {message && (
-        <div
-          className="ss-card ss-card-compact ss-card-tinted ss-card-tone-ok"
-          role="status"
-          style={{ color: "var(--ok-ink)", fontWeight: 600 }}
-        >
-          {message}
-        </div>
-      )}
 
       <div className="ss-grid-2">
         <Card eyebrow="FLEET PROVISIONING" title="Register New Drone">
@@ -279,8 +270,12 @@ export function DroneManagementPage({
                 </div>
                 <div className="ss-kv-tile">
                   <dt className="ss-kv-label">Battery</dt>
-                  <dd className="ss-kv-val">{selected.battery}%</dd>
-                  <Meter value={selected.battery} label="Battery" />
+                  <dd className="ss-kv-val">
+                    {selected.battery}%
+                    <div style={{ marginTop: 4 }}>
+                      <Meter value={selected.battery} label="Battery" />
+                    </div>
+                  </dd>
                 </div>
                 <div className="ss-kv-tile">
                   <dt className="ss-kv-label">Speed / Altitude</dt>

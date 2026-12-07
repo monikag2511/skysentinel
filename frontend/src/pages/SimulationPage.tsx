@@ -111,7 +111,7 @@ export function SimulationPage({
       });
       setLastResult(res);
       pushToast(
-        `Completed: ${ATTACK_OPTIONS.find((a) => a.key === res.attack_type)?.label ?? res.attack_type}`,
+        `Simulation finished: ${ATTACK_OPTIONS.find((a) => a.key === res.attack_type)?.label ?? res.attack_type}`,
         "warn",
       );
       await onChanged();

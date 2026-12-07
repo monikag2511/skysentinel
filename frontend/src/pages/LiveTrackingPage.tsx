@@ -127,13 +127,15 @@ export function LiveTrackingPage({
                 <dt className="ss-kv-label">Corridor Deviation</dt>
                 <dd className="ss-kv-val">
                   {(latest.deviation_m ?? 0).toFixed(1)} m
+                  <div style={{ marginTop: 4 }}>
+                    <Meter
+                      value={Math.min(latest.deviation_m ?? 0, 200)}
+                      max={200}
+                      tone={(latest.deviation_m ?? 0) > 150 ? "danger" : "ok"}
+                      label="Corridor deviation"
+                    />
+                  </div>
                 </dd>
-                <Meter
-                  value={Math.min(latest.deviation_m ?? 0, 200)}
-                  max={200}
-                  tone={(latest.deviation_m ?? 0) > 150 ? "danger" : "ok"}
-                  label="Corridor deviation"
-                />
               </div>
               <div className="ss-kv-tile">
                 <dt className="ss-kv-label">Classification</dt>
