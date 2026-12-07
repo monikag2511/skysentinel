@@ -91,16 +91,32 @@ backend/
   test_platform.py       # Platform integration tests (CRUD, ML, network, simulations, recovery, analytics, PDF/CSV, admin)
 frontend/
   src/
-    main.tsx             # Application shell, sidebar navigation, Flight Watch workspace
-    Chart.tsx            # Interactive Leaflet trajectory & deviation map
+    main.tsx             # Bootstrap entry (fonts, tokens, stylesheets, App)
+    App.tsx              # Providers, MotionConfig, hash routing, lazy-loaded routes
+    styles/              # Daylight Flight Deck tokens, fonts, base, layout, animations, Leaflet overrides
+    lib/                 # API client, formatting, semantics, motion variants, Web Audio alert, hooks
+    context/             # Toast, Session, and API React contexts
+    components/          # Shared UI kit (ui/), SVG charts (charts/), AppShell (layout/), FlightMap (map/)
+    features/watch/      # Flight Watch workspace (FleetChips, FlightStrip, IncidentLedger, DetectorEvaluation)
+    Chart.tsx            # Re-export of FlightMap
     Archive.tsx          # Paginated database incident archive search
-    types.ts             # Shared TypeScript interfaces
-    style.css            # Dark cybersecurity UI theme and responsive layout
+    types.ts             # Shared TypeScript interfaces and API response models
     pages/               # Modular pages for Dashboard, Tracking, Drones, ML, Deviations, Network, Simulation, Recovery, Alerts, Health, Analytics, Logs, Reports, Admin
+  DESIGN_SYSTEM.md       # Daylight Flight Deck tokens, typography, components, and motion guidelines
   e2e.spec.ts            # End-to-end Playwright browser tests
   production.spec.ts     # Authenticated viewer/operator Playwright tests
 Dockerfile               # Multi-stage Node + Python production container
 ```
+
+---
+
+## UI & Design System
+
+The SkySentinel console uses a **light-only ("Daylight Flight Deck")** interface with a faint aviation chart-paper grid, crisp white cards, editorial serif page headings (*Fraunces Variable*), UI body (*Manrope Variable*), and tabular instrument numerals (*JetBrains Mono Variable*).
+
+- **Self-hosted assets (CSP compliant):** All fonts (`@fontsource-variable/*`) and SVG icons (`lucide-react`) are bundled by Vite from `'self'` (`build.assetsInlineLimit: 0`) with zero external CDN or map-tile requests.
+- **Motion & Accessibility:** Powered by `motion/react` wrapped in `<MotionConfig reducedMotion="user">`, respecting `prefers-reduced-motion` and pausing infinite animations when backgrounded.
+- **Reference:** See [frontend/DESIGN_SYSTEM.md](frontend/DESIGN_SYSTEM.md) and [docs/redesign/REPORT.md](docs/redesign/REPORT.md).
 
 ---
 
